@@ -29,7 +29,7 @@ const { createSheet } = await import("../src/lib/db/sheets.ts");
 const { createSheetSchema } = await import("../src/lib/schemas/sheet.ts");
 const { insertCampaignMessage, getLatestDmMessage } = await import("../src/lib/db/messages.ts");
 const { listRecentRolls } = await import("../src/lib/db/rolls.ts");
-const { startDmTurn } = await import("../src/lib/dm/turn.ts");
+const { startDmTurn, MAX_MODEL_CALLS } = await import("../src/lib/dm/turn.ts");
 const { handleMcpRequest } = await import("../src/lib/agents/mcp-server.ts");
 const { activeBridgeSessions, requestHarnessMessage, releaseHarnessConversation, NARRATE_NOW } = await import(
   "../src/lib/harness/bridge.ts"
@@ -198,14 +198,18 @@ await test("the agent narrates a real turn: its roll is the server's, its prose 
 });
 
 await test("the agent works under the same call budget: the last call is narration only", async () => {
-  script([[roll, roll, roll, roll, { text: "The door holds, then holds no more." }]]);
+  // One round of tools for every call but the last (six calls since build 40).
+  script([[...Array(MAX_MODEL_CALLS).fill(roll), { text: "The door holds, then holds no more." }]]);
   say("I try again. And again.");
   await startDmTurn(campaign.id);
   const results = fakeLog().filter((entry) => entry.kind === "result" && entry.detail.name === "request_roll");
-  assert.equal(results.length, 4);
-  assert.deepEqual(results.slice(0, 3).map((entry) => entry.detail.isError), [false, false, false]);
-  assert.equal(results[3].detail.isError, true, "a fourth round of tools must be refused");
-  assert.equal(results[3].detail.text, NARRATE_NOW);
+  assert.equal(results.length, MAX_MODEL_CALLS);
+  assert.deepEqual(
+    results.slice(0, MAX_MODEL_CALLS - 1).map((entry) => entry.detail.isError),
+    Array(MAX_MODEL_CALLS - 1).fill(false),
+  );
+  assert.equal(results[MAX_MODEL_CALLS - 1].detail.isError, true, "a round of tools on the last call must be refused");
+  assert.equal(results[MAX_MODEL_CALLS - 1].detail.text, NARRATE_NOW);
   // The refused call is said not to have happened, so it is not narrated as done.
   assert.match(NARRATE_NOW, /did not happen/);
   assert.ok(getLatestDmMessage(campaign.id).content.includes("The door holds, then holds no more."));
@@ -214,7 +218,7 @@ await test("the agent works under the same call budget: the last call is narrati
 // A call refused for narration only did not happen: what the program wrote
 // before it may tell it as done, or be a draft it rewrites after the refusal.
 await test("what the program writes after a refused call is the narration; what came before it is dropped", async () => {
-  script([[roll, roll, roll, { text: "Now she steps back 20 feet." }, roll, { text: "The door holds, then holds no more." }]]);
+  script([[...Array(MAX_MODEL_CALLS - 1).fill(roll), { text: "Now she steps back 20 feet." }, roll, { text: "The door holds, then holds no more." }]]);
   say("I try again, then step back.");
   await startDmTurn(campaign.id);
   const content = getLatestDmMessage(campaign.id).content;
@@ -223,14 +227,14 @@ await test("what the program writes after a refused call is the narration; what 
 });
 
 await test("a program that writes nothing after the refused call keeps its latest draft", async () => {
-  script([[roll, roll, roll, { text: "The door holds, then holds no more." }, roll]]);
+  script([[...Array(MAX_MODEL_CALLS - 1).fill(roll), { text: "The door holds, then holds no more." }, roll]]);
   say("I try again.");
   await startDmTurn(campaign.id);
   assert.ok(getLatestDmMessage(campaign.id).content.includes("The door holds, then holds no more."));
 });
 
 await test("several takes around refused calls leave the last one alone", async () => {
-  script([[roll, roll, roll, { text: "First take." }, roll, { text: "Second take." }, roll, { text: "Third take." }]]);
+  script([[...Array(MAX_MODEL_CALLS - 1).fill(roll), { text: "First take." }, roll, { text: "Second take." }, roll, { text: "Third take." }]]);
   say("I try once more.");
   await startDmTurn(campaign.id);
   const content = getLatestDmMessage(campaign.id).content;
@@ -272,7 +276,7 @@ await test("a program that starts repeating itself while it may still call tools
 });
 
 await test("a program that loops in the narration-only last call keeps the first copy as the narration", async () => {
-  script([[roll, roll, roll, roll, { text: LOOP }]]);
+  script([[...Array(MAX_MODEL_CALLS).fill(roll), { text: LOOP }]]);
   say("I try the door until it gives.");
   await startDmTurn(campaign.id);
   const content = getLatestDmMessage(campaign.id).content;

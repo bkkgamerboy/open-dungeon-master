@@ -34,6 +34,10 @@ Open Dungeon Master app with these changes:
   and other files the game builds itself used to fail with "Failed to
   execute 'fetch' on 'Window'". They now open the phone's share sheet, to
   save to Files or Drive or send on.
+- **Settings names the build.** The This app card reads "Version 0.18.0
+  (build 40)", the build number from the release's name, so two builds
+  on the same version can be told apart. Android's App info shows the
+  same.
 
 The game-screen half of this lives on this branch. `client.patch` is the
 app's half: the native voice plugin, the media fix, the keyboard fix, the

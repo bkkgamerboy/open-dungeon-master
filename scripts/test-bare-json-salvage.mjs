@@ -277,7 +277,7 @@ assert.equal(rescueLoop.calls, 3, "a repeating rescue does not start another mod
 console.log("ok: a tools-closed rescue that loops keeps its first copy as the narration");
 
 // The forced last call (toolChoice "none") likewise.
-const lastLoop = await run("Repeating last call", ["unknown-tool", "unknown-tool", "unknown-tool", "repeat"]);
+const lastLoop = await run("Repeating last call", [...Array(MAX_MODEL_CALLS - 1).fill("unknown-tool"), "repeat"]);
 assert.equal(lastLoop.calls, MAX_MODEL_CALLS);
 assert.equal(lastLoop.requests[MAX_MODEL_CALLS - 1].tool_choice, "none", "the loop was on the forced last call");
 assert.equal(lastLoop.text, PASSAGE, "the last call's first copy is the narration");

@@ -147,6 +147,9 @@ jobs:
           ODM_ANDROID_KEYSTORE: ${{ github.workspace }}/open-dungeon-master/android-voice/voice.keystore
           # ODM_ANDROID_KEYSTORE_PASSWORD comes from "Unlock the signing key".
           ODM_ANDROID_KEY_ALIAS: odm-voice
+          # The build number in the release's name, joined to the app's
+          # version name so Settings shows "0.18.0 (build 40)" (patch 7).
+          ODM_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           df -h . | tail -1
           ./gradlew assembleRelease --stacktrace

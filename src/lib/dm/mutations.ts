@@ -234,7 +234,7 @@ export const mutationTools: ToolDef[] = [
     coins: { type: "string", description: "For anything under a gold piece, or a price quoted in another coin: the amount in denominations ('340 silver', '2 pp 5 sp'). Overrides delta's size; delta's sign still says gain or spend (-1 to spend it, 1 to gain it)." },
     additional: { type: "boolean", description: "Only when a player just accepted this same amount and this is truly another, separate sum from a different source." },
   }, ["delta"]),
-  tool("grant_item", "Give a character an item (loot, purchase, gift), only one the fiction actually put in their hands.", {
+  tool("grant_item", "Give a character an item (loot, purchase, gift), only one the fiction actually puts in their hands. What a search finds counts: give each find to whoever found or took it, in the reply that tells it.", {
     ...waypointProperty,
     unidentified: { type: "boolean", description: "True when the party cannot tell what it is yet: then name is the description they would use ('an ornate silver ring'), never the true name, and reveal_item names it later." },
     name: { type: "string" },

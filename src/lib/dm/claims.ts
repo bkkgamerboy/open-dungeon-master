@@ -244,7 +244,17 @@ export async function readReply(
   sheets: readonly CharacterSheet[],
   turn: Pick<DmTurn, "id" | "conversation">,
   text: string,
-  state: { inEncounter: boolean; encounterNudged: boolean; damageNudged: boolean; registering: readonly string[] },
+  state: {
+    inEncounter: boolean;
+    encounterNudged: boolean;
+    damageNudged: boolean;
+    registering: readonly string[];
+    // Whether the turn could still send the model back to finish an attempt
+    // left open or hand over a find (src/lib/dm/follow-through.ts). Left
+    // out, neither is asked.
+    unresolved?: boolean;
+    gain?: boolean;
+  },
 ): Promise<PartRead> {
   const outcomes = guardOutcomes(turn.conversation, liveStateFor(campaign.id));
   const kinds = claimKindsFor({
@@ -254,6 +264,8 @@ export async function readReply(
     unrolled: !state.damageNudged && !outcomes.damageNumbers.length,
     speech: hasQuotedLine(text),
     aside: true,
+    unresolved: state.unresolved ?? false,
+    gain: state.gain ?? false,
   });
   return {
     kinds,

@@ -37,6 +37,10 @@ const { guardOutcomes, normalizeCreatureName, normalizeSpellName, ruleClaims } =
 );
 const { checkClaims } = await import("../src/lib/dm/claims-logic.ts");
 const { emptyTurnLine } = await import("../src/lib/dm/empty-turn.ts");
+// The turn's call budget (six since build 40): the tool rounds below fill
+// every call but the last, which is the forced narration.
+const { MAX_MODEL_CALLS } = await import("../src/lib/dm/turn.ts");
+const checkRounds = MAX_MODEL_CALLS - 2;
 
 const kara = world.addHero({
   name: "Kara", class: "fighter", level: 5, abilities: { str: 16 }, proficiencies: TRAINED,
@@ -667,16 +671,15 @@ await test("A kill narrated with no tool call, on an enemy the encounter holds a
   assert.equal(message?.content, rewrite);
 });
 
-await test("The narration guard's rewrite has one reserved call outside the four-call turn budget.", async () => {
+await test("The narration guard's rewrite has one reserved call outside the turn's call budget.", async () => {
   const enemy = await karaUp();
   const rewrite = "Kara's blade whistles past the goblin, and the creature snarls as it circles back toward her with its club raised, looking for an opening.";
   const check = () => call("request_roll", { characterId: kara.id, kind: "skill_check", skill: "perception", difficulty: "easy" });
   world.clearDice();
-  world.dice(2, 10, 10);
+  world.dice(2, ...Array(checkRounds).fill(10));
   model.script([
     reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
-    reply({ calls: [check()] }),
-    reply({ calls: [check()] }),
+    ...Array.from({ length: checkRounds }, () => reply({ calls: [check()] })),
     reply({ text: "Kara's blade bites into the goblin." }),
     reply({ text: rewrite }),
   ]);
@@ -686,7 +689,7 @@ await test("The narration guard's rewrite has one reserved call outside the four
   const message = await model.turn(world, "I attack the goblin.", kara.id);
   world.clearDice();
   assert.equal(kit.enemy(enemy.id).currentHp, kit.enemy(enemy.id).maxHp, "the swing was meant to miss");
-  assert.equal(model.served(), 5, "the correction had no call left");
+  assert.equal(model.served(), MAX_MODEL_CALLS + 1, "the correction had no call left");
   assert.equal(message?.content.replace(/\[roll:[^\]]*\]\s*/g, "").trim(), rewrite);
 });
 
@@ -694,11 +697,10 @@ await test("Every call tells the server whether to reason: the tool decisions do
   const enemy = await karaUp();
   const check = () => call("request_roll", { characterId: kara.id, kind: "skill_check", skill: "perception", difficulty: "easy" });
   world.clearDice();
-  world.dice(2, 10, 10);
+  world.dice(2, ...Array(checkRounds).fill(10));
   model.script([
     reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
-    reply({ calls: [check()] }),
-    reply({ calls: [check()] }),
+    ...Array.from({ length: checkRounds }, () => reply({ calls: [check()] })),
     reply({ text: "Kara's blade bites into the goblin." }),
     reply({ text: "Kara's blade whistles past the goblin, and the creature snarls as it circles back toward her with its club raised, looking for an opening." }),
   ]);
@@ -706,7 +708,11 @@ await test("Every call tells the server whether to reason: the tool decisions do
   await model.turn(world, "I attack the goblin.", kara.id);
   world.clearDice();
   const thinking = (body) => body.chat_template_kwargs?.enable_thinking;
-  assert.deepEqual(model.requests.map(thinking), [true, true, true, false, false], "decisions, the forced narration, the rewrite");
+  assert.deepEqual(
+    model.requests.map(thinking),
+    [...Array(MAX_MODEL_CALLS - 1).fill(true), false, false],
+    "decisions, the forced narration, the rewrite",
+  );
   assert.ok(model.readerRequests.length > 0, "the narration was read");
   assert.ok(model.readerRequests.every((body) => thinking(body) === false), "the claims reader reasons");
 });

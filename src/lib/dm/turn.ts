@@ -71,6 +71,7 @@ import { gateAiCall } from "@/lib/dm/ai-gate";
 import { characterAwaitingPlayer } from "@/lib/dm/player-word";
 import { enemiesOwedTurn, personRunsTable } from "@/lib/dm/enemies-due";
 import { intentAnswered, intentCorrection, intentNeedsTool, type MessageIntent } from "@/lib/dm/intent-logic";
+import { itemToolCalled, ungrantedFinds, ungrantedPrompt, unresolvedAttempts, unresolvedPrompt } from "@/lib/dm/follow-through";
 import { handleCompleteBeat } from "@/lib/dm/arc";
 import { tickWaypointsFromCalls } from "@/lib/dm/waypoint-tick";
 import { enforceEngineBoundary } from "@/lib/dm/narration-guard";
@@ -220,7 +221,13 @@ const ENCOUNTER_NAMES = new Set<string>(ENCOUNTER_TOOL_NAMES);
 // survive restarts.
 // Exported for the retry path (src/lib/dm/retry-turn.ts), which has to know
 // where a resumed turn may re-enter the loop.
-export const MAX_MODEL_CALLS = 4;
+// Six since build 40 (was four): a search that rolls, rolls treasure, hands
+// the finds over and then narrates needs four calls before any correction or
+// a move_party beside it, and on the last call the tools are closed, so a
+// fifth step left the finds told but never given, or the roll never made.
+// Calls past what a turn needs are never made: the loop ends as soon as a
+// reply needs no follow-up.
+export const MAX_MODEL_CALLS = 6;
 
 // Tools whose results decide an outcome the model cannot know yet (a hit, a
 // save, a contest, damage or healing rolled): narration written in the same
@@ -959,6 +966,11 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
   // One shot at a reply that was only the model's plan, not narration (the
   // reader's aside claims: src/lib/dm/claims-logic.ts).
   let planNudged = false;
+  // One shot each at a reply that leaves what a player declared half done
+  // (build 40, src/lib/dm/follow-through.ts): an attempt begun with its
+  // outcome left open, and finds the narration hands over that no tool gave.
+  let unresolvedNudged = false;
+  let gainNudged = false;
   // What the current call streamed to the draft, and how many narration
   // parts the turn held before it. Settled once the call's text is kept or
   // withheld for good: before the next call (a correction sends the model
@@ -1101,12 +1113,22 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
       !finalCall &&
       Boolean(salvage.text.trim()) &&
       !structuredCalls.some((toolCall) => toolCall.name === "request_roll" || resolvesOutcome(toolCall));
+    // A correction sends the model back for a call with tools, then the
+    // narration after it: only while the next call is not the last.
+    const followThroughRoom = turn.callIndex < MAX_MODEL_CALLS - 1;
     const read = replyRead
       ? await readReply(campaign, sheets, turn, salvage.text, {
           inEncounter,
           encounterNudged,
           damageNudged,
           registering: registeringNames(structuredCalls),
+          // In a fight an attempt is the action tools' (take_action, the
+          // Hand), and the intent correction covers a card left unresolved.
+          unresolved: followThroughRoom && !unresolvedNudged && !inEncounter,
+          gain:
+            followThroughRoom &&
+            !gainNudged &&
+            !itemToolCalled([...calledToolNames(turn.conversation), ...structuredCalls.map((toolCall) => toolCall.name)]),
         })
       : null;
     const claims = read?.claims ?? [];
@@ -1600,6 +1622,50 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
         turn.conversation.push({
           role: "user",
           content: intentCorrection(card.intent, card.characterId, card.name),
+        });
+        saveDmTurn(turn);
+        continue;
+      }
+      // A declared attempt the reply began and left open ("whether it is
+      // disarmed remains unresolved"), or finds it hands over that no tool
+      // gave: the prose is held back and the model is sent once to roll the
+      // attempt, or grant the finds, and tell the moment whole from the
+      // results (src/lib/dm/follow-through.ts). A move_party beside the prose
+      // used to end the turn here as bookkeeping, with the roll never made.
+      const nameOf = (id: string) => sheets.find((sheet) => sheet.id === id)?.name ?? "a party character";
+      const openAttempts = unresolvedAttempts(claims);
+      const finds = ungrantedFinds(claims, [
+        ...calledToolNames(turn.conversation),
+        ...toolCalls.map((toolCall) => toolCall.name),
+      ]);
+      const followThrough =
+        !finalCall &&
+        turn.callIndex < MAX_MODEL_CALLS - 1 &&
+        narration &&
+        turn.narrationParts[turn.narrationParts.length - 1] === narration
+          ? !unresolvedNudged && openAttempts.length
+            ? "unresolved"
+            : !gainNudged && finds.length
+              ? "gain"
+              : null
+          : null;
+      if (followThrough) {
+        if (followThrough === "unresolved") {
+          unresolvedNudged = true;
+        } else {
+          gainNudged = true;
+        }
+        turn.narrationParts.pop();
+        turn.conversation.push({
+          role: "assistant",
+          content: visibleText || "",
+          tool_calls: echoedToolCalls,
+        });
+        answerRanAbove(fightOwnsFloor(campaignId), false);
+        turn.conversation.push({
+          role: "user",
+          content:
+            followThrough === "unresolved" ? unresolvedPrompt(openAttempts, nameOf) : ungrantedPrompt(finds, nameOf),
         });
         saveDmTurn(turn);
         continue;

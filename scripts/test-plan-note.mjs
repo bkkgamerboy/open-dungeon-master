@@ -17,6 +17,8 @@ import { call, fakeModel, reply } from "./lib/enforce-narrator.mjs";
 const { test, finish } = suite("test-plan-note");
 
 const world = await openWorld({ gameSettings: { ttsEnabled: false, narrationGuard: false } });
+// The turn's call budget (six since build 40): the forced last call is its last.
+const { MAX_MODEL_CALLS } = await import("../src/lib/dm/turn.ts");
 const kara = world.addHero({ name: "Kara", class: "fighter", level: 1 });
 const model = await fakeModel();
 model.pointAt(world);
@@ -153,10 +155,10 @@ await test("A plan returned by the rescue never reaches the table: the turn keep
 
 await test("A plan on the forced final call never reaches the table.", async () => {
   const plan = "I will set the landing and the hour before anyone speaks.";
-  model.script([reply({ calls: [record()] }), reply({ calls: [record()] }), reply({ calls: [record()] }), reply({ text: plan })]);
+  model.script([...Array.from({ length: MAX_MODEL_CALLS - 1 }, () => reply({ calls: [record()] })), reply({ text: plan })]);
   model.claims([[aside(plan)]]);
   const message = await model.turn(world, "I step off the ferry.", kara.id);
-  assert.equal(model.served(), 4);
+  assert.equal(model.served(), MAX_MODEL_CALLS);
   assert.doesNotMatch(message?.content ?? "", /I will set the landing/, "the plan reached the table");
   assert.match(asked(0), /^Ask: aside$/m, "the final call's reply was read for asides");
 });
@@ -164,11 +166,15 @@ await test("A plan on the forced final call never reaches the table.", async () 
 await test("A plan sent back right before the final call is not told to call tools that will be closed.", async () => {
   const plan = "I will set the landing and the hour before anyone speaks.";
   const story = "The ferry bumps the quay and the fog thins around you. What do you do?";
-  model.script([reply({ calls: [record()] }), reply({ calls: [record()] }), reply({ text: plan }), reply({ text: story })]);
+  model.script([
+    ...Array.from({ length: MAX_MODEL_CALLS - 2 }, () => reply({ calls: [record()] })),
+    reply({ text: plan }),
+    reply({ text: story }),
+  ]);
   model.claims([[aside(plan)], []]);
   const message = await model.turn(world, "I step off the ferry again.", kara.id);
-  assert.equal(model.served(), 4);
-  const correction = lastUser(model.requests[3]);
+  assert.equal(model.served(), MAX_MODEL_CALLS);
+  const correction = lastUser(model.requests[MAX_MODEL_CALLS - 1]);
   assert.doesNotMatch(correction, /call the tools/);
   assert.match(correction, /Tools are closed/);
   assert.match(correction, /a note about what you plan to do/);

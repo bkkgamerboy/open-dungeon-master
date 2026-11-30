@@ -1930,3 +1930,62 @@ index 20fd920..46a9999 100644
 -- 
 2.43.0
 
+From b998f27dcafc728e8af0e3247fbe83eb59b70eff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 17:40:00 +0800
+Subject: [PATCH 7/7] Settings names the build
+
+The This app card read "Version 0.18.0. Updates arrive through Google
+Play." Every ODM Voice build carries the same version, so the screen
+could not tell build 39 from build 40, and the builds come from the
+repo's Releases page, not Google Play. The workflow now passes its run
+number (the build number in the release's name) as ODM_BUILD_NUMBER,
+and build.gradle joins it to the version name: "Version 0.18.0
+(build 40). New builds come from the Releases page on GitHub." Android's
+App info shows the same name. versionCode is unchanged, so each build
+still installs over the last; a build without the variable, or with
+anything but digits in it, keeps the plain version.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Tamk8QXvEnasCNLVgw7ZvS
+---
+ mobile/android/app/build.gradle | 9 +++++++++
+ src/renderer/settings.ts        | 2 +-
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/mobile/android/app/build.gradle b/mobile/android/app/build.gradle
+index 5b3d269..78b837b 100644
+--- a/mobile/android/app/build.gradle
++++ b/mobile/android/app/build.gradle
+@@ -17,6 +17,15 @@ if (versionMatch.group(2).toInteger() > 99 || versionMatch.group(3).toInteger()
+ def appVersionName = "${versionMatch.group(1)}.${versionMatch.group(2)}.${versionMatch.group(3)}"
+ def appVersionCode = versionMatch.group(1).toInteger() * 10000 +
+         versionMatch.group(2).toInteger() * 100 + versionMatch.group(3).toInteger()
++// A fork's build pipeline can name its build (ODM Voice passes the build
++// number in its release's name), so Settings and Android's App info can
++// tell two builds of one version apart: "0.18.0 (build 40)". Digits only;
++// anything else keeps the plain version. versionCode stays as it is, so
++// every build still installs over the last.
++def odmBuild = System.getenv('ODM_BUILD_NUMBER') ?: ''
++if (odmBuild ==~ /\d+/) {
++    appVersionName = "${appVersionName} (build ${odmBuild})"
++}
+ 
+ android {
+     namespace "com.opendungeonmaster.app"
+diff --git a/src/renderer/settings.ts b/src/renderer/settings.ts
+index 0623f0f..da07022 100644
+--- a/src/renderer/settings.ts
++++ b/src/renderer/settings.ts
+@@ -122,7 +122,7 @@ function appSection(): HTMLElement {
+     "cpu",
+     "This app",
+     isAndroid
+-      ? `${version}${version ? ". " : ""}Updates arrive through Google Play.`
++      ? `${version}${version ? ". " : ""}New builds come from the Releases page on GitHub.`
+       : version,
+   );
+   if (!isAndroid) {
+-- 
+2.43.0
+

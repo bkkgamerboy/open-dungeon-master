@@ -12,7 +12,20 @@ import { replyJsonObject } from "../reply-json-logic.ts";
 import type { Speaker } from "./speech.ts";
 import { QUOTE, quotedText, speakerMatchers } from "./speech-prose.ts";
 
-export const CLAIM_KINDS = ["hit", "miss", "dies", "downed", "amount", "cast", "fight_start", "roll_ask", "aside", "speaker"] as const;
+export const CLAIM_KINDS = [
+  "hit",
+  "miss",
+  "dies",
+  "downed",
+  "amount",
+  "cast",
+  "fight_start",
+  "roll_ask",
+  "unresolved",
+  "gain",
+  "aside",
+  "speaker",
+] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
 
 export const ROLL_ASK_CHECKS = ["skill", "ability", "save", "initiative"] as const;
@@ -38,6 +51,12 @@ export type NarrationClaim =
       dc?: number;
       quote: string;
     }
+  // A party character's declared attempt the passage starts and leaves
+  // open, and an item or coin it puts in the party's hands (build 40:
+  // src/lib/dm/follow-through.ts). character is a party ref, or "party" for
+  // a find the party makes together.
+  | { kind: "unresolved"; character: string; quote: string }
+  | { kind: "gain"; character: string; item: string; quote: string }
   | { kind: "aside"; quote: string }
   | { kind: "speaker"; line: string; speaker: Speaker };
 
@@ -71,6 +90,11 @@ export type ReaderGate = {
   // The passage may reach the table as narration, so a sentence where the
   // narrator talks to itself about its next steps can be kept off it.
   aside?: boolean;
+  // The turn could still send the model back to finish what a player
+  // declared (a call with tools follows, and the one correction for each is
+  // unspent): an attempt left open, a find no tool handed over.
+  unresolved?: boolean;
+  gain?: boolean;
 };
 
 // One read of a passage: the kinds it was asked and the claims that
@@ -97,6 +121,12 @@ export function claimKindsFor(gate: ReaderGate): ClaimKind[] {
   if (gate.rollAsk && gate.party) {
     kinds.push("roll_ask");
   }
+  if (gate.unresolved && gate.party) {
+    kinds.push("unresolved");
+  }
+  if (gate.gain && gate.party) {
+    kinds.push("gain");
+  }
   if (gate.aside) {
     kinds.push("aside");
   }
@@ -121,6 +151,12 @@ const KIND_LINES: Record<ClaimKind, string> = {
     '{"kind":"fight_start","quote":Q}: the narration announces to the players that a fight begins now: a call to roll initiative, or a stat-block style enemy roster (enemy counts with challenge ratings, a surprise field).',
   roll_ask:
     '{"kind":"roll_ask","character":PARTY_REF|"all","check":"skill"|"ability"|"save"|"initiative","skill":SKILL,"ability":"str"|"dex"|"con"|"int"|"wis"|"cha","dc":N,"quote":Q}: the narration asks a party character to roll now. skill only for a skill check; ability for a save or a bare ability check; dc only when stated.',
+  // The one kind about an attempt: the rules below keep attempts out of
+  // every other kind.
+  unresolved:
+    '{"kind":"unresolved","character":PARTY_REF,"quote":Q}: a party character is doing something whose success is uncertain (disarming a trap, picking a lock, searching a room or a body, forcing a door, a climb) and the passage stops before saying whether it worked: it ends with the attempt under way, or says outright that the outcome is still open ("whether it is disarmed remains unresolved"). Never when the passage tells how it went, asks for a roll (that is roll_ask), only offers the attempt as a choice ("you could try the lock"), or is a conversation still going on, where the players speak next.',
+  gain:
+    '{"kind":"gain","character":PARTY_REF|"party","item":"what they get","quote":Q}: a party character, or the party ("party"), now finds, takes, is handed or pockets an item or coins, so it is theirs: found in a search counts ("finds six spell scrolls", "you pocket 40 gold"). One claim per item or sum the passage names; several of one thing are one claim ("two scrolls of Revivify"). Never for: something only seen or described lying there that nobody takes and the passage does not say they found; an item for sale or on offer; what someone already carried.',
   // Narrow on purpose: a sentence it names is cut from the narration, so
   // everything that only sounds like an aside is listed as not one.
   aside:
@@ -154,7 +190,7 @@ Rules:
   - anything inside quoted dialogue, numbers included;
   - what a character reports, boasts, swears or claims ("the innkeeper insists the boar was slain" is no death);
   - comparisons, metaphors and similes; hedged, possible, nearly-happening or negated statements ("the wyvern barely clings to life" is no death);
-  - attempts ("swings at", "strikes toward");
+  - attempts ("swings at", "strikes toward"), unless the kind is unresolved, which is about an attempt left open;
   - events in the past ("yesterday's fireball");
   - a spell cast by anyone outside the party.
 - target, caster${speakers ? ", character and ref are" : " and character are"} a ref copied exactly as the message lists it in quotes ("goblin", never "Goblin 1" or "goblin (Goblin 1)"). If the narration doesn't say which listed creature it means, leave the claim out.
@@ -215,6 +251,13 @@ const claimSchema = z.discriminatedUnion("kind", [
     skill: z.string().max(40).nullable().optional(),
     ability: z.enum(ABILITIES).nullable().optional(),
     dc: z.number().int().min(1).max(40).nullable().optional(),
+    quote: quoteField,
+  }),
+  z.object({ kind: z.literal("unresolved"), character: z.string().min(1).max(120), quote: quoteField }),
+  z.object({
+    kind: z.literal("gain"),
+    character: z.string().min(1).max(120),
+    item: z.string().trim().min(1).max(120),
     quote: quoteField,
   }),
   z.object({ kind: z.literal("aside"), quote: quoteField }),
@@ -349,6 +392,16 @@ export function checkClaims(raw: readonly unknown[], context: ClaimContext): Nar
         kept.push({ ...ask, ...(skill ? { skill } : {}), ...(ability ? { ability } : {}), ...(dc ? { dc } : {}) });
         break;
       }
+      case "unresolved":
+        if (context.party.has(claim.character)) {
+          kept.push(claim);
+        }
+        break;
+      case "gain":
+        if (claim.character === "party" || context.party.has(claim.character)) {
+          kept.push(claim);
+        }
+        break;
       case "speaker": {
         const speaker = context.speakers.get(claim.ref);
         const line = speaker ? speakerLine(context.text, claim.quote) : null;
