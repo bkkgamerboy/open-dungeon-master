@@ -86,6 +86,13 @@ export const COMBAT_ADJUDICATIONS: CatalogEntry[] = [
         help: "Overrides the ambush roll for a whole side.",
       },
       {
+        name: "hiders",
+        label: "Lying in wait",
+        kind: "list",
+        placeholder: "Swift",
+        help: "When the party springs it: who is actually hiding, comma separated. Only they roll Stealth; blank means the whole party. Those no awake enemy notices open the fight hidden, with advantage on their first attack. With the enemies surprised, they open hidden with no roll.",
+      },
+      {
         name: "asleep",
         label: "Asleep",
         kind: "list",

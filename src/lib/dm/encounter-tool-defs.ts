@@ -58,6 +58,13 @@ export const startEncounterTool: ToolDef = {
           description:
             "A whole side the story has already decided is caught off guard, overriding ambush. Default 'none'.",
         },
+        hiders: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 8,
+          description:
+            "With ambush 'party': who is actually lying in wait or creeping up, by name; only they roll Stealth (omit when the whole party hides). Hiders unseen by every awake enemy open hidden: advantage on their first attack. With surprised 'enemies', named hiders open hidden with no roll.",
+        },
         asleep: {
           type: "array",
           items: { type: "string" },

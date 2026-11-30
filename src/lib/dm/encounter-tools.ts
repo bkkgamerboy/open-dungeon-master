@@ -39,7 +39,8 @@ import { computeSheetDerived } from "@/lib/srd";
 import { encounterCeiling, evaluateEncounter } from "@/lib/srd/encounter-math";
 import { suggestEnemies } from "@/lib/bestiary";
 import { enemyRequestSchema, resolveEnemyRequests } from "@/lib/dm/encounter-spawn";
-import { decideAmbush, rollOpeningInitiative, sleepersAmong } from "@/lib/dm/encounter-open";
+import { ambushersHidden, decideAmbush, hidersAmong, rollOpeningInitiative, sleepersAmong } from "@/lib/dm/encounter-open";
+import { addSheetCondition } from "@/lib/dm/action-common";
 import { heldRollUserIds } from "@/lib/dice/held-rolls";
 import { healthState } from "@/lib/bestiary/health";
 import {
@@ -206,6 +207,12 @@ const startArgsSchema = z.object({
   summary: z.string().optional(),
   surprised: z.enum(["none", "enemies", "party"]).optional(),
   ambush: z.enum(["enemies", "party"]).optional(),
+  // The characters lying in wait in a party ambush (build 41), by name.
+  // None: the whole party hides. One name on its own is a list of one.
+  hiders: z.preprocess(
+    (value) => (typeof value === "string" ? [value] : value),
+    z.array(z.string().max(80)).max(8).optional(),
+  ),
   // Enemies asleep as the party attacks (build 38). One name on its own is
   // taken as a list of one.
   asleep: z.preprocess(
@@ -340,28 +347,63 @@ function handleStartEncounter(
   // decided per creature, Stealth against passive Perception; a side named
   // outright overrides it.
   let ambushLines: string[] = [];
+  // Who in the party is lying in wait (build 41): only they roll Stealth,
+  // and those the enemies do not see open the fight hidden.
+  const named =
+    args.hiders?.length && (args.ambush === "party" || args.surprised === "enemies")
+      ? hidersAmong(args.hiders, sheets)
+      : null;
+  let hiddenIds: string[] = [];
+  let stealthById: Map<string, number> | undefined;
   if (args.surprised === "enemies") {
     encounter.surprisedIds = enemies.map((enemy) => enemy.id);
+    // The story has settled that the enemy never saw them: named hiders
+    // open hidden with no roll.
+    hiddenIds = named?.sheets.map((sheet) => sheet.id) ?? [];
   } else if (args.surprised === "party") {
     // Alert: a character with the feat cannot be surprised while conscious.
     encounter.surprisedIds = sheets
       .filter((sheet) => !(hasAlert(sheet) && sheet.currentHp > 0))
       .map((sheet) => sheet.id);
   } else if (args.ambush) {
-    const ambush = decideAmbush(campaign, args.ambush, enemies, sheets);
+    const ambush = decideAmbush(campaign, args.ambush, enemies, sheets, named?.sheets);
     encounter.surprisedIds = ambush.surprisedIds;
     ambushLines = ambush.lines;
+    stealthById = ambush.stealthById;
   }
+  if (named) {
+    ambushLines = [...named.lines, ...ambushLines];
+  }
+  let asleepIds: string[] = [];
   if (args.asleep?.length) {
     const sleepers = sleepersAmong(args.asleep, enemies);
+    asleepIds = sleepers.ids;
     encounter.surprisedIds = [...new Set([...encounter.surprisedIds, ...sleepers.ids])];
     ambushLines = [...ambushLines, ...sleepers.lines];
+  }
+  if (stealthById) {
+    hiddenIds = ambushersHidden(stealthById, enemies, asleepIds);
   }
   const partySurprised = sheets.some((sheet) => encounter.surprisedIds.includes(sheet.id));
   // Legendary pools and the lair flag (docs/vtt-parity-implementation-
   // plan.md 4.1), written with the fight so the tracker shows them at once.
   initLegendaryPools(encounter, enemies, args.lair === true);
   saveEncounter(encounter);
+  // Unseen as the fight opens: the first attack has advantage (Sneak
+  // Attack) and gives the attacker away, as after the Hide action; the
+  // server applies both (condition-logic.ts, pc-attack.ts).
+  const hiddenSheets = sheets.filter((sheet) => hiddenIds.includes(sheet.id));
+  for (const stale of hiddenSheets) {
+    addSheetCondition(campaign, getSheetById(stale.id) ?? stale, "hidden", { rounds: 10 });
+  }
+  if (hiddenSheets.length) {
+    const names = hiddenSheets.map((sheet) => sheet.name);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+    ambushLines = [
+      ...ambushLines,
+      `${list} ${names.length > 1 ? "open" : "opens"} the fight hidden: ${names.length > 1 ? "each one's" : "their"} first attack has advantage (Sneak Attack for a rogue) and gives them away. The server applies both.`,
+    ];
+  }
   const placed = createBattleMapForEncounter(campaign, encounter, enemies, sheets, args.distanceFeet, args.scene, args.from);
   publishEncounter(campaign.id);
   // The fight's card: the opening line in ember, "Ambush" when the party

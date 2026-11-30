@@ -69,6 +69,13 @@ export const runPreparedEncounterTool: ToolDef = {
           enum: ["none", "enemies", "party"],
           description: "A whole side caught off guard, as for start_encounter.",
         },
+        hiders: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 8,
+          description:
+            "Who is lying in wait, as for start_encounter.",
+        },
         asleep: {
           type: "array",
           items: { type: "string" },
@@ -208,6 +215,7 @@ export function runPreparedEncounter(
       ...(template.map.scene ? { scene: template.map.scene } : {}),
       ...(args.ambush ? { ambush: args.ambush } : {}),
       ...(args.surprised ? { surprised: args.surprised } : {}),
+      ...(args.hiders ? { hiders: args.hiders } : {}),
       ...(typeof args.distanceFeet === "number" ? { distanceFeet: args.distanceFeet } : {}),
     }),
   );

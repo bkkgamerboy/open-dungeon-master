@@ -71,7 +71,63 @@ export function sleepersAmong(
   return { ids: [...ids], lines };
 }
 
-export type Ambush = { surprisedIds: string[]; lines: string[] };
+// stealthById: each party hider's Stealth total, for who opens the fight
+// hidden (ambushersHidden below). Only a party ambush fills it.
+export type Ambush = { surprisedIds: string[]; lines: string[]; stealthById?: Map<string, number> };
+
+// The characters a party ambush names as lying in wait (build 41): by id,
+// by name, or by the first word of a name ("Swift" for Swift Hand). Played
+// for real: Swift crept up alone while the others hung back, and the server
+// rolled the whole party's Stealth and kept the lowest, so Bruce's chain
+// mail gave away an ambush he was never part of.
+export function hidersAmong(
+  names: readonly string[],
+  sheets: readonly CharacterSheet[],
+): { sheets: CharacterSheet[]; lines: string[] } {
+  const norm = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+  const found: CharacterSheet[] = [];
+  const missed: string[] = [];
+  for (const raw of names) {
+    const name = norm(raw);
+    if (!name) {
+      continue;
+    }
+    const match =
+      sheets.find((sheet) => sheet.id === raw.trim()) ??
+      sheets.find((sheet) => norm(sheet.name) === name) ??
+      sheets.find((sheet) => norm(sheet.name).split(" ")[0] === name) ??
+      sheets.find((sheet) => norm(sheet.name).startsWith(`${name} `));
+    if (!match) {
+      missed.push(raw.trim());
+    } else if (!found.some((sheet) => sheet.id === match.id)) {
+      found.push(match);
+    }
+  }
+  return {
+    sheets: found,
+    lines: missed.length
+      ? [`No one in the party is called ${missed.map((name) => `"${name}"`).join(" or ")}, so they hid with no one.`]
+      : [],
+  };
+}
+
+// Who opens the fight hidden after a party ambush (build 41): every hider
+// whose own Stealth meets the sharpest passive Perception among the enemies
+// awake to look (asleep ones see nothing), as the Hide action reads it
+// (src/lib/dm/combat-actions.ts). A hider the enemies spot gives only
+// themselves away: one creature noticing the fighter is not surprised, but
+// the rogue it never saw is still unseen (SRD 5.1, Unseen Attackers), so
+// their first attack has advantage and shows where they are. With no enemy
+// awake, every hider is unseen.
+export function ambushersHidden(
+  stealthById: ReadonlyMap<string, number>,
+  enemies: readonly Pick<EncounterEnemy, "id" | "status" | "stats">[],
+  asleepIds: readonly string[],
+): string[] {
+  const watchers = enemies.filter((enemy) => enemy.status === "alive" && !asleepIds.includes(enemy.id));
+  const sharpest = watchers.reduce((best, enemy) => Math.max(best, watchfulPassivePerception(enemy.stats)), 0);
+  return [...stealthById].filter(([, total]) => total > 0 && total >= sharpest).map(([id]) => id);
+}
 
 // The side lying in wait rolls Stealth, each creature once; every opponent
 // whose passive Perception is below all of them notices no threat and is
@@ -83,6 +139,9 @@ export function decideAmbush(
   hiders: "enemies" | "party",
   enemies: EncounterEnemy[],
   sheets: CharacterSheet[],
+  // For a party ambush, the characters actually lying in wait (hidersAmong).
+  // None named: the whole party hides, as before build 41.
+  lurkers?: CharacterSheet[],
 ): Ambush {
   const stealth: number[] = [];
   if (hiders === "enemies") {
@@ -108,7 +167,9 @@ export function decideAmbush(
       ],
     };
   }
-  for (const stale of sheets) {
+  const hiding = lurkers?.length ? lurkers : sheets;
+  const stealthById = new Map<string, number>();
+  for (const stale of hiding) {
     const sheet = getSheetById(stale.id) ?? stale;
     const resolved = resolveRollExpression(
       { kind: "skill_check", skill: "stealth", characterId: sheet.id } as RollArgs,
@@ -118,6 +179,7 @@ export function decideAmbush(
     if ("error" in resolved || "autoFail" in resolved) {
       // A character who cannot hide gives the ambush away.
       stealth.push(0);
+      stealthById.set(sheet.id, 0);
       continue;
     }
     spendRollCarriers(campaign.id, sheet.id, resolved.spendInspiration);
@@ -134,14 +196,19 @@ export function decideAmbush(
       }),
     );
     stealth.push(outcome.total);
+    stealthById.set(sheet.id, outcome.total);
   }
   const lowest = stealth.length ? Math.min(...stealth) : 0;
   // A Keen sense sharpens the watch: +5 (statblock.ts watchfulPassivePerception).
   const surprised = enemies.filter((enemy) => lowest >= watchfulPassivePerception(enemy.stats));
+  const stayedBack = sheets.filter((sheet) => !hiding.some((hider) => hider.id === sheet.id));
   return {
     surprisedIds: surprised.map((enemy) => enemy.id),
+    stealthById,
     lines: [
-      `The party's Stealth: ${stealth.join(", ")}.`,
+      stayedBack.length
+        ? `Lying in wait: ${hiding.map((sheet) => `${sheet.name} (Stealth ${stealthById.get(sheet.id) ?? 0})`).join(", ")}; ${stayedBack.map((sheet) => sheet.name).join(", ")} stayed back and did not roll.`
+        : `The party's Stealth: ${stealth.join(", ")}.`,
       surprised.length
         ? `${surprised.map((enemy) => enemy.displayName).join(", ")} ${surprised.length === 1 ? "is" : "are"} caught unaware and surprised.`
         : "The enemies spot the ambush in time; nobody is surprised.",
