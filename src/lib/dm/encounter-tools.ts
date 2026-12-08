@@ -355,6 +355,7 @@ function handleStartEncounter(
       : null;
   let hiddenIds: string[] = [];
   let stealthById: Map<string, number> | undefined;
+  let cloakedIds: string[] = [];
   if (args.surprised === "enemies") {
     encounter.surprisedIds = enemies.map((enemy) => enemy.id);
     // The story has settled that the enemy never saw them: named hiders
@@ -370,6 +371,7 @@ function handleStartEncounter(
     encounter.surprisedIds = ambush.surprisedIds;
     ambushLines = ambush.lines;
     stealthById = ambush.stealthById;
+    cloakedIds = ambush.cloakedIds ?? [];
   }
   if (named) {
     ambushLines = [...named.lines, ...ambushLines];
@@ -382,7 +384,7 @@ function handleStartEncounter(
     ambushLines = [...ambushLines, ...sleepers.lines];
   }
   if (stealthById) {
-    hiddenIds = ambushersHidden(stealthById, enemies, asleepIds);
+    hiddenIds = ambushersHidden(stealthById, enemies, asleepIds, cloakedIds);
   }
   const partySurprised = sheets.some((sheet) => encounter.surprisedIds.includes(sheet.id));
   // Legendary pools and the lair flag (docs/vtt-parity-implementation-

@@ -104,11 +104,12 @@ export function itemMechanicsOf(row: Row): Record<string, unknown> | null {
   if (def?.cursed) {
     out.cursed = true;
   }
-  if (checks && (checks.bonus || checks.skillBonus || checks.advantage)) {
+  if (checks && (checks.bonus || checks.skillBonus || checks.advantage || checks.hardToPerceive)) {
     out.checks = {
       ...(checks.bonus ? { bonus: checks.bonus } : {}),
       ...(checks.skillBonus ? { skillBonus: checks.skillBonus } : {}),
       ...(checks.advantage ? { advantage: checks.advantage } : {}),
+      ...(checks.hardToPerceive ? { hardToPerceive: true } : {}),
     };
   }
   if (spells.length) {

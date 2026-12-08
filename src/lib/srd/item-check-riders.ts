@@ -24,6 +24,12 @@ type CheckRiderRow = {
   // rely on sight", "to move silently") is the ordinary use of the skill,
   // which is how the table reads it.
   advantage?: Skill[];
+  // Perception checks made to perceive the wearer have disadvantage (Cloak
+  // of Elvenkind). Not a rider on the wearer's own roll: it lowers the
+  // watchers' passive Perception against them by 5 wherever a hider is
+  // measured against it (hardToPerceiveBy below; the Hide action and the
+  // party's ambush).
+  hardToPerceive?: boolean;
   effect: string;
 };
 
@@ -39,7 +45,10 @@ const ROWS: CheckRiderRow[] = [
     names: ["cloak of elvenkind"],
     requiresAttunement: true,
     advantage: ["stealth"],
-    effect: "Cloak of Elvenkind: advantage on Stealth checks",
+    // The hood is not tracked: the cloak is read as always up (the 2024
+    // text drops the hood altogether).
+    hardToPerceive: true,
+    effect: "Cloak of Elvenkind: advantage on Stealth checks; Perception checks to perceive the wearer have disadvantage",
   },
   {
     names: ["boots of elvenkind"],
@@ -82,6 +91,7 @@ export function checkRidersOf(name: string): {
   bonus?: number;
   skillBonus?: Record<string, number>;
   advantage?: string[];
+  hardToPerceive?: boolean;
   requiresAttunement: boolean;
   carried: boolean;
 } | null {
@@ -95,6 +105,7 @@ export function checkRidersOf(name: string): {
     ...(row.bonus ? { bonus: row.bonus } : {}),
     ...(row.skillBonus ? { skillBonus: row.skillBonus } : {}),
     ...(row.advantage?.length ? { advantage: row.advantage } : {}),
+    ...(row.hardToPerceive ? { hardToPerceive: true } : {}),
   };
 }
 
@@ -107,7 +118,7 @@ function rowFor(name: string): CheckRiderRow | null {
 type CarriedItem = { name: string; equipped?: boolean; attuned?: boolean; gear?: unknown };
 
 type RowGear = {
-  checks?: { bonus?: number; skillBonus?: Record<string, number>; advantage?: string[] };
+  checks?: { bonus?: number; skillBonus?: Record<string, number>; advantage?: string[]; hardToPerceive?: boolean };
   magic?: { requiresAttunement?: boolean; carried?: boolean };
 };
 
@@ -123,6 +134,7 @@ function homebrewRow(item: CarriedItem): CheckRiderRow | null {
     checks.bonus ? `${checks.bonus >= 0 ? "+" : ""}${checks.bonus} to ability checks` : "",
     ...Object.entries(checks.skillBonus ?? {}).map(([skill, bonus]) => `${bonus >= 0 ? "+" : ""}${bonus} to ${skill.replace(/_/g, " ")} checks`),
     checks.advantage?.length ? `advantage on ${checks.advantage.map((skill) => skill.replace(/_/g, " ")).join(", ")} checks` : "",
+    checks.hardToPerceive ? "Perception checks to perceive the wearer have disadvantage" : "",
   ].filter(Boolean);
   return {
     names: [keyOf(item.name)],
@@ -131,8 +143,42 @@ function homebrewRow(item: CarriedItem): CheckRiderRow | null {
     ...(checks.bonus ? { bonus: checks.bonus } : {}),
     ...(checks.skillBonus ? { skillBonus: checks.skillBonus } : {}),
     ...(checks.advantage?.length ? { advantage: checks.advantage } : {}),
+    ...(typeof checks.hardToPerceive === "boolean" ? { hardToPerceive: checks.hardToPerceive } : {}),
     effect: `${item.name}: ${bits.join("; ")}`,
   };
+}
+
+// Whether a row's item is in play for this character: worn (or carried,
+// where its text says so) and attuned when it asks for attunement.
+function inPlay(row: CheckRiderRow, item: CarriedItem, equipment: CarriedItem[]): boolean {
+  if (!row.carried && !isWorn(item, equipment)) {
+    return false;
+  }
+  return !row.requiresAttunement || item.attuned === true;
+}
+
+// The item that makes this character hard to perceive (Cloak of Elvenkind:
+// Perception checks made to perceive the wearer have disadvantage), or null.
+// A watcher's passive Perception is then 5 lower against them (SRD 5.1,
+// Passive Checks), and a Keen sense's advantage cancels it out
+// (src/lib/bestiary/statblock.ts watchfulPassivePerception). A workshop copy
+// that never said either way is read by its name, so a Cloak of Elvenkind
+// copied into a pack before the rider existed still hides its wearer.
+export function hardToPerceiveBy(equipment: CarriedItem[] | undefined): string | null {
+  const all = equipment ?? [];
+  for (const item of all) {
+    const own = homebrewRow(item);
+    const published = rowFor(item.name);
+    const row = own ?? published;
+    if (!row) {
+      continue;
+    }
+    const hides = own && typeof own.hardToPerceive === "boolean" ? own.hardToPerceive : published?.hardToPerceive === true;
+    if (hides && inPlay(row, item, all)) {
+      return item.name;
+    }
+  }
+  return null;
 }
 
 export type ItemCheckRiders = {
@@ -155,10 +201,7 @@ export function itemCheckRiders(
     if (!row || counted.has(row) || [...counted].some((seen) => seen.names[0] === row.names[0] && seen.effect === row.effect)) {
       continue;
     }
-    if (!row.carried && !isWorn(item, equipment ?? [])) {
-      continue;
-    }
-    if (row.requiresAttunement && !item.attuned) {
+    if (!inPlay(row, item, equipment ?? [])) {
       continue;
     }
     let applies = false;

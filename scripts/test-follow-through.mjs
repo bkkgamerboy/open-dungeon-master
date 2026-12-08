@@ -37,7 +37,7 @@ const { createEncounter, saveEncounter } = await import("../src/lib/db/encounter
 const { startDmTurn, MAX_MODEL_CALLS } = await import("../src/lib/dm/turn.ts");
 const { dmSystemText } = await import("../src/lib/dm/prompt.ts");
 const { readerSystem, claimKindsFor, checkClaims } = await import("../src/lib/dm/claims-logic.ts");
-const { ungrantedFinds, unresolvedAttempts, itemToolCalled } = await import("../src/lib/dm/follow-through.ts");
+const { ungrantedFinds, unresolvedAttempts, unresolvedPrompt, itemToolCalled } = await import("../src/lib/dm/follow-through.ts");
 
 const LEFT_OPEN =
   "The party clears the Navigation Room, leaving Swift alone with the concealed mechanism. Swift returns to the chart table and starts working at the trap's fittings, but whether it is disarmed remains unresolved, so it is still armed for now.";
@@ -233,6 +233,9 @@ console.log("ok: six model calls a turn");
     "never put a clock on a search the adventure gives none",
     "roll it in the reply that answers it, beside any move_party or note",
     "Never end a reply on an attempt begun with its outcome left open",
+    // Build 42: what a search finds is in the adventure's notes, read first.
+    "call search_lore for the place before you roll or tell the result",
+    "Never tell a search in a written place as finding nothing until its notes are read",
   ]) {
     assert.ok(search.includes(phrase), `the search rule never says "${phrase}"`);
   }
@@ -253,6 +256,13 @@ console.log("ok: six model calls a turn");
   const system = readerSystem(["investigation"], false);
   assert.ok(system.includes('"kind":"unresolved"') && system.includes('"kind":"gain"'));
   assert.ok(system.includes("unless the kind is unresolved"), "the attempts rule still forbids the one kind about attempts");
+  // Build 42: "Swift searches the chamber, examining the orrery..." and then
+  // the room's exits, with no word of what the search turned up.
+  assert.ok(system.includes("A search told as being made"), "a search told with no result is an open attempt");
+  assert.ok(system.includes("even when the passage goes on to describe the room or its exits"));
+  const sendBack = unresolvedPrompt([{ kind: "unresolved", character: "pc1", quote: "Swift searches the chamber" }], () => "Swift");
+  assert.match(sendBack, /stopped before Swift's attempt was settled/);
+  assert.match(sendBack, /call search_lore for the place too, and grant_item every find before you tell it/);
   const context = {
     kinds: ["unresolved", "gain"],
     text: FOUND + " " + LEFT_OPEN,

@@ -3,7 +3,7 @@
 // and no "@/" imports so scripts/test-lore-builder.mjs can load it
 // directly; the impure rim is src/lib/db/lore.ts.
 
-import { bestPassage } from "./passage.ts";
+import { passageWindow } from "./passage.ts";
 
 export const WORLD_LORE_CATEGORIES = [
   "geography",
@@ -259,7 +259,7 @@ function clipBody(body: string, max: number): string {
 // never cut away from its words.
 export function loreExcerpt(entry: WorldLoreEntry, max: number, score?: (text: string) => number): string {
   if (entry.body.length > max && score && !hasSecretBlocks(entry.body)) {
-    const passage = bestPassage(entry.body, score, max);
+    const passage = passageWindow(entry.body, score, max);
     if (passage) {
       return passage;
     }
@@ -279,7 +279,22 @@ export function loreExcerpt(entry: WorldLoreEntry, max: number, score?: (text: s
 // bodies stay one search_lore away. A secret is marked so the model knows
 // the party does not know it.
 
-export const LORE_EXCERPT_STEPS = [300, 220, 160, 120] as const;
+// Build 42: the full excerpt was 300 characters, about fifty words. A pack's
+// DM notes run room by room through a whole district, and fifty words of one
+// told the DM a tower's name and none of its floors, so a search found
+// nothing where the pack put a workshop, and stopped short at an orrery whose
+// gold sun the note described further on (Deicide, Gambler's Cove). Now an
+// excerpt is up to 2,000 characters: the stretch of the note around the
+// passage nearest the moment (passage.ts passageWindow). A turn that declares
+// a search starts higher still (SEARCH_EXCERPT_STEPS): what the search can
+// turn up is in the note, so the note rides whole when it fits.
+export const LORE_EXCERPT_STEPS = [2_000, 1_200, 600, 300, 220, 160, 120] as const;
+export const SEARCH_EXCERPT_STEPS = [12_000, 6_000, ...LORE_EXCERPT_STEPS] as const;
+// A pinned entry rides every turn. It used to show its first 300 characters
+// whatever the moment, so a long pinned note was its heading and nothing
+// else; it now shows the stretch nearest the moment, the size of a pick's
+// full excerpt.
+export const PINNED_EXCERPT = 2_000;
 // The closing line of held-back titles stops listing past this length and
 // ends ", and N more." instead, so it never takes more than HELD_LINE_ROOM.
 const HELD_LINE_MAX = 260;
@@ -338,7 +353,11 @@ export function renderLoreBlock(input: {
   // The excerpt of a body at most `max` characters long; the head of the
   // body when not given.
   excerpt?: (entry: WorldLoreEntry, max: number) => string;
+  // The excerpt lengths the picks try, longest first (SEARCH_EXCERPT_STEPS
+  // on a turn that declares a search).
+  steps?: readonly number[];
 }): { text: string; trace: LoreTrace } {
+  const steps = input.steps?.length ? input.steps : LORE_EXCERPT_STEPS;
   const budget = Math.max(0, Math.floor(input.budget));
   const makeExcerpt = input.excerpt ?? ((entry: WorldLoreEntry, max: number) => loreExcerpt(entry, max));
   // The fit below asks for the same excerpt more than once.
@@ -378,10 +397,10 @@ export function renderLoreBlock(input: {
     const out: LorePickTrace[] = [];
     const left: string[] = [];
     let used = 0;
-    // The lead pinned these; they keep the excerpt they always had and come
-    // first. One that does not fit is held back, and later ones still try.
+    // The lead pinned these; they come first, each at the pinned excerpt.
+    // One that does not fit is held back, and later ones still try.
     for (const entry of pinned) {
-      const line = entryLine(entry, clipBody(markSecretBlocks(entry.body), LORE_EXCERPT_STEPS[0]));
+      const line = entryLine(entry, excerptOf(entry, PINNED_EXCERPT));
       if (used + line.length + 1 > room) {
         out.push(trace(entry, false, "pinned; held back: over the lore budget", { pinned: true }));
         left.push(entry.title);
@@ -393,17 +412,39 @@ export function renderLoreBlock(input: {
     }
     // The picks at the longest excerpt that fits them all, else the shortest.
     const remaining = room - used;
-    let step: number = LORE_EXCERPT_STEPS[LORE_EXCERPT_STEPS.length - 1];
-    for (const candidate of LORE_EXCERPT_STEPS) {
-      const total = picked.reduce((sum, { entry }) => sum + entryLine(entry, excerptOf(entry, candidate)).length + 1, 0);
-      if (total <= remaining) {
+    let step: number = steps[steps.length - 1];
+    for (const candidate of steps) {
+      const fit = picked.reduce((sum, { entry }) => sum + entryLine(entry, excerptOf(entry, candidate)).length + 1, 0);
+      if (fit <= remaining) {
         step = candidate;
         break;
       }
     }
+    // Then the room that leaves goes to the picks in rank order, each taking
+    // the longest excerpt that still fits (build 42): the nearest note to a
+    // search rides whole rather than cut to the length six picks share.
+    const sizes = picked.map(() => step);
+    let total = picked.reduce((sum, { entry }) => sum + entryLine(entry, excerptOf(entry, step)).length + 1, 0);
+    if (total <= remaining) {
+      for (const [index, { entry }] of picked.entries()) {
+        const current = entryLine(entry, excerptOf(entry, step)).length;
+        for (const candidate of steps) {
+          if (candidate <= step) {
+            break;
+          }
+          const longer = entryLine(entry, excerptOf(entry, candidate)).length;
+          if (longer > current && total - current + longer <= remaining) {
+            sizes[index] = candidate;
+            total += longer - current;
+            break;
+          }
+        }
+      }
+    }
     let shown = false;
     for (const [index, { entry, reason }] of picked.entries()) {
-      const line = entryLine(entry, excerptOf(entry, step));
+      const size = sizes[index];
+      const line = entryLine(entry, excerptOf(entry, size));
       if (used + line.length + 1 > room) {
         out.push(trace(entry, false, `held back: over the lore budget (rank ${index + 1}, ${reason})`));
         left.push(entry.title);
@@ -412,7 +453,7 @@ export function renderLoreBlock(input: {
       lines.push(line);
       used += line.length + 1;
       shown = true;
-      out.push(trace(entry, true, `rank ${index + 1}: ${reason}${step < LORE_EXCERPT_STEPS[0] ? `; excerpt ${step} characters` : ""}`));
+      out.push(trace(entry, true, `rank ${index + 1}: ${reason}${size < steps[0] && excerptOf(entry, size).length < entry.body.length ? `; excerpt ${size} characters` : ""}`));
     }
     return { lines, out, left, used, shown };
   };

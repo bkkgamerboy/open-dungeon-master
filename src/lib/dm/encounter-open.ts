@@ -9,6 +9,7 @@ import { passiveScore } from "@/lib/dm/check-tools";
 import { applyInitiativeRefills } from "@/lib/dm/feature-spends";
 import { rollExtrasFor, spendRollCarriers } from "@/lib/dm/forced-save";
 import { resolveRollExpression, type RollArgs } from "@/lib/dm/rolls";
+import { hardToPerceiveBy } from "@/lib/srd/item-check-riders";
 import type { CharacterSheet } from "@/lib/schemas/sheet";
 import { dmRoll } from "@/lib/dm/roll-card";
 
@@ -72,8 +73,15 @@ export function sleepersAmong(
 }
 
 // stealthById: each party hider's Stealth total, for who opens the fight
-// hidden (ambushersHidden below). Only a party ambush fills it.
-export type Ambush = { surprisedIds: string[]; lines: string[]; stealthById?: Map<string, number> };
+// hidden (ambushersHidden below). Only a party ambush fills it, and with it
+// cloakedIds: the hiders the enemies perceive at disadvantage (Cloak of
+// Elvenkind), whose watchers' passive Perception is 5 lower.
+export type Ambush = {
+  surprisedIds: string[];
+  lines: string[];
+  stealthById?: Map<string, number>;
+  cloakedIds?: string[];
+};
 
 // The characters a party ambush names as lying in wait (build 41): by id,
 // by name, or by the first word of a name ("Swift" for Swift Hand). Played
@@ -118,15 +126,21 @@ export function hidersAmong(
 // themselves away: one creature noticing the fighter is not surprised, but
 // the rogue it never saw is still unseen (SRD 5.1, Unseen Attackers), so
 // their first attack has advantage and shows where they are. With no enemy
-// awake, every hider is unseen.
+// awake, every hider is unseen. A hider in a Cloak of Elvenkind (cloakedIds)
+// is measured against passive scores 5 lower.
 export function ambushersHidden(
   stealthById: ReadonlyMap<string, number>,
   enemies: readonly Pick<EncounterEnemy, "id" | "status" | "stats">[],
   asleepIds: readonly string[],
+  cloakedIds: readonly string[] = [],
 ): string[] {
   const watchers = enemies.filter((enemy) => enemy.status === "alive" && !asleepIds.includes(enemy.id));
-  const sharpest = watchers.reduce((best, enemy) => Math.max(best, watchfulPassivePerception(enemy.stats)), 0);
-  return [...stealthById].filter(([, total]) => total > 0 && total >= sharpest).map(([id]) => id);
+  const sharpestAgainst = (id: string) =>
+    watchers.reduce(
+      (best, enemy) => Math.max(best, watchfulPassivePerception(enemy.stats, { hardToPerceive: cloakedIds.includes(id) })),
+      0,
+    );
+  return [...stealthById].filter(([id, total]) => total > 0 && total >= sharpestAgainst(id)).map(([id]) => id);
 }
 
 // The side lying in wait rolls Stealth, each creature once; every opponent
@@ -198,17 +212,40 @@ export function decideAmbush(
     stealth.push(outcome.total);
     stealthById.set(sheet.id, outcome.total);
   }
-  const lowest = stealth.length ? Math.min(...stealth) : 0;
-  // A Keen sense sharpens the watch: +5 (statblock.ts watchfulPassivePerception).
-  const surprised = enemies.filter((enemy) => lowest >= watchfulPassivePerception(enemy.stats));
+  // A Cloak of Elvenkind puts the enemies' Perception against its wearer at
+  // disadvantage: 5 off their passive score against that hider alone
+  // (item-check-riders.ts).
+  const cloaked = hiding
+    .map((stale) => {
+      const sheet = getSheetById(stale.id) ?? stale;
+      return { sheet, cloak: hardToPerceiveBy(sheet.equipment) };
+    })
+    .filter((entry): entry is { sheet: CharacterSheet; cloak: string } => entry.cloak !== null);
+  const cloakedIds = cloaked.map((entry) => entry.sheet.id);
+  // An enemy is surprised when no hider gives the ambush away: every one of
+  // them meets its passive Perception, read against that hider (a Keen
+  // sense sharpens the watch: +5, cancelled by a cloak; statblock.ts
+  // watchfulPassivePerception). A hider who could not hide gives it away.
+  const surprised = enemies.filter(
+    (enemy) =>
+      stealthById.size > 0 &&
+      [...stealthById].every(
+        ([id, total]) =>
+          total > 0 && total >= watchfulPassivePerception(enemy.stats, { hardToPerceive: cloakedIds.includes(id) }),
+      ),
+  );
   const stayedBack = sheets.filter((sheet) => !hiding.some((hider) => hider.id === sheet.id));
   return {
     surprisedIds: surprised.map((enemy) => enemy.id),
     stealthById,
+    ...(cloakedIds.length ? { cloakedIds } : {}),
     lines: [
       stayedBack.length
         ? `Lying in wait: ${hiding.map((sheet) => `${sheet.name} (Stealth ${stealthById.get(sheet.id) ?? 0})`).join(", ")}; ${stayedBack.map((sheet) => sheet.name).join(", ")} stayed back and did not roll.`
         : `The party's Stealth: ${stealth.join(", ")}.`,
+      ...cloaked.map(
+        ({ sheet, cloak }) => `${sheet.name}'s ${cloak}: the enemies' passive Perception against ${sheet.name} is 5 lower (a Keen sense's advantage cancels it).`,
+      ),
       surprised.length
         ? `${surprised.map((enemy) => enemy.displayName).join(", ")} ${surprised.length === 1 ? "is" : "are"} caught unaware and surprised.`
         : "The enemies spot the ambush in time; nobody is surprised.",

@@ -62,7 +62,7 @@ export function unresolvedPrompt(attempts: readonly Unresolved[], nameOf: (id: s
     attempts.map((attempt) => attempt.character),
     nameOf,
   );
-  return `[System] Your reply stopped before ${who}'s attempt was settled ("${attempts[0]?.quote ?? ""}"), so it was not shown to the table. A declared attempt is resolved in the reply that answers it. Call request_roll for it now, with the check and difficulty it needs (the adventure's own difficulty for its trap or lock when it gives one), and any tool the scene still needs; the tools your reply already called have run, so do not call them again. Then narrate the whole moment again, from what the players asked through to how the attempt went.`;
+  return `[System] Your reply stopped before ${who}'s attempt was settled ("${attempts[0]?.quote ?? ""}"), so it was not shown to the table. A declared attempt is resolved in the reply that answers it. Call request_roll for it now, with the check and difficulty it needs (the adventure's own difficulty for its trap or lock when it gives one), and any tool the scene still needs; the tools your reply already called have run, so do not call them again. A search finds what the adventure writes for that place: when WORLD LORE shows its note only in part, call search_lore for the place too, and grant_item every find before you tell it. Then narrate the whole moment again, from what the players asked through to how the attempt went.`;
 }
 
 export function ungrantedPrompt(finds: readonly Gain[], nameOf: (id: string) => string): string {

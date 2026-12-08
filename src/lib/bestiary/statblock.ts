@@ -503,7 +503,15 @@ export function keenSensesOf(stats: Pick<EnemyStats, "traits">): Array<"sight" |
 // The passive Perception a creature watches with when something tries to
 // slip past it (a hider, an ambush): advantage is +5 on a passive score
 // (SRD 5.1, Passive Checks), and a Keen sense gives it, since sight, sound
-// and scent all give a hidden creature away.
-export function watchfulPassivePerception(stats: EnemyStats): number {
-  return passivePerceptionFor(stats) + (keenSensesOf(stats).length ? 5 : 0);
+// and scent all give a hidden creature away. A hider who is hard to perceive
+// (Cloak of Elvenkind: Perception checks to perceive the wearer have
+// disadvantage) takes 5 off it. Advantage and disadvantage cancel, so a Keen
+// watcher looking for a cloaked hider watches with its plain score.
+export function watchfulPassivePerception(
+  stats: EnemyStats,
+  against: { hardToPerceive?: boolean } = {},
+): number {
+  const keen = keenSensesOf(stats).length > 0;
+  const hard = against.hardToPerceive === true;
+  return passivePerceptionFor(stats) + (keen && !hard ? 5 : !keen && hard ? -5 : 0);
 }

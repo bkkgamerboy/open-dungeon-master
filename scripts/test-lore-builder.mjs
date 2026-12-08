@@ -47,14 +47,15 @@ test("normalizeLoreInput validates and bounds", () => {
 });
 
 test("renderLoreForPrompt pins first, dedupes, and clips", () => {
-  const pinned = entry({ id: "p1", title: "Pinned Truth", body: "z".repeat(600) });
+  const pinned = entry({ id: "p1", title: "Pinned Truth", body: "z".repeat(3_000) });
   const also = entry({ id: "r1", title: "Retrieved" });
-  const block = renderLoreForPrompt([pinned], [also, pinned], 1600);
+  const block = renderLoreForPrompt([pinned], [also, pinned], 4_000);
   assert.ok(block.startsWith("WORLD LORE"));
   assert.equal(block.match(/Pinned Truth/g).length, 1);
   assert.ok(block.indexOf("Pinned Truth") < block.indexOf("Retrieved"));
-  // Bodies clip to ~300 chars per entry.
-  assert.ok(!block.includes("z".repeat(400)));
+  // Bodies clip to the pinned excerpt, 2,000 characters since build 42 (was ~300).
+  assert.ok(block.includes("z".repeat(1_900)));
+  assert.ok(!block.includes("z".repeat(2_000)));
 });
 
 test("renderLoreForPrompt says retrieved entries are the nearest matches, and only when there are some", () => {

@@ -9,11 +9,12 @@ import { register } from "node:module";
 
 register("./lib/register-alias.mjs", import.meta.url);
 
-const { CLOSE_SHARE, LORE_BUDGET_MAX, LORE_BUDGET_MIN, LORE_PICK_MAX, loreBudgetChars, selectLore } = await import(
-  "../src/lib/dm/lore-selection.ts"
-);
+const { CLOSE_SHARE, LORE_BUDGET_MAX, LORE_BUDGET_MIN, LORE_PICK_MAX, LORE_SEARCH_BUDGET_MAX, declaresSearch, loreBudgetChars, selectLore } =
+  await import("../src/lib/dm/lore-selection.ts");
 const { computeIdf, lexicalScore } = await import("../src/lib/dm/fusion-logic.ts");
-const { LORE_EXCERPT_STEPS, loreExcerpt, renderLoreBlock } = await import("../src/lib/dm/world-lore-logic.ts");
+const { LORE_EXCERPT_STEPS, PINNED_EXCERPT, SEARCH_EXCERPT_STEPS, loreExcerpt, renderLoreBlock } = await import(
+  "../src/lib/dm/world-lore-logic.ts"
+);
 const { computeBudgets, promptWindowTokens, CHARS_PER_TOKEN } = await import("../src/lib/dm/context-budget.ts");
 
 let passed = 0;
@@ -181,7 +182,11 @@ test("concise excerpts let every pick fit before any is left out", () => {
   assert.ok(wide.trace.picks.every((pick) => pick.included && !/excerpt/.test(pick.reason)), "full excerpts when there is room");
   const tight = renderLoreBlock({ pinned: [], picked: picks, budget: 1_100 });
   assert.ok(tight.trace.picks.every((pick) => pick.included), "all six still ride");
-  assert.match(tight.trace.picks[0].reason, /excerpt (220|160|120) characters/);
+  // Every pick fits at the shared length first; what that leaves goes to
+  // the nearest in rank order (build 42), so the last stays short.
+  assert.match(tight.trace.picks.at(-1).reason, /excerpt (220|160|120) characters/);
+  const sizeOf = (pick) => Number(/excerpt (\d+) characters/.exec(pick.reason)?.[1] ?? Infinity);
+  assert.ok(sizeOf(tight.trace.picks[0]) >= sizeOf(tight.trace.picks.at(-1)), "the nearest pick is never cut shorter than the last");
   assert.ok(tight.trace.chars <= tight.trace.budgetChars, `${tight.trace.chars} of ${tight.trace.budgetChars}`);
 });
 
@@ -225,7 +230,114 @@ test("a long body shows the passage nearest the moment; a secret keeps its marke
   const kept = loreExcerpt(secret, 160, (text) => lexicalScore(query, text, idf, "english"));
   assert.match(kept, /^The inn is warm\.\n\n\(SECRET, the party does not know: The innkeeper is the cult's ear\.\)/);
   assert.equal(loreExcerpt(entry("short", "Short", "Brief."), 300), "Brief.");
-  assert.equal(LORE_EXCERPT_STEPS[0], 300, "the full excerpt is the old 300 characters");
+  assert.equal(LORE_EXCERPT_STEPS[0], 2_000, "the full excerpt is 2,000 characters since build 42 (was 300)");
+  assert.equal(PINNED_EXCERPT, 2_000);
+  assert.equal(SEARCH_EXCERPT_STEPS[0], 12_000);
+});
+
+// Build 42, played for real (Deicide, Gambler's Cove, Dec 2026): a pinned
+// DM note on the ruins ran area by area, and its tower section listed five
+// flooded floors with the workshop's potions four lines below the tower's
+// name. Fifty words of the note showed the DM the heading; the party
+// searched an invented landing and found nothing. Then an orrery in a
+// second, unpinned note: its molten gold sun was described past the cut.
+const RUINS = long(
+  "DM: The ruins, area by area",
+  [
+    "The ruins of Vorelion spread over miles of jungle and swamp. " + "Broken avenues run between collapsed towers. ".repeat(40),
+    "11. SWAMP WALKWAYS. Under the Defying Bridge the city has sunk into swamp. Rotten walkways cross it; anyone crossing makes a Dexterity save or falls in among the venom trolls.",
+    "13. ROCKET SPELLJAMMER. A strange, unfinished construction swallowed by vines. Nothing to take.",
+    "16. THE VAULT. Deep in the hill at the far end of the Defying Bridge: a fifty-foot cube lined with adamantine. It is empty; claw marks and dragon scales.",
+    [
+      "17. TOWER OF THE GRAND MAGUS. In the lake, a tiled roof just above the water. Five floors, spiral stairs in each room's corner:",
+      "- 5th, Observatory: partly flooded. A golden telescope fused to its mount.",
+      "- 4th, Bedroom: fully flooded. A rotten four-poster, an empty chest.",
+      "- 3rd, Library: flooded, dim. An aboleth lives here.",
+      "- 2nd, Workshop: flooded, murky. Floating among broken tools: a Potion of Heroism and a Potion of Invulnerability, and a Diamond (1,000 gp) on the worktable among half-cut gems.",
+      "- 1st, Music Room: flooded. Two pieces of a golden disc.",
+      "- Ground, Entrance Hall: half collapsed, mud and weed.",
+    ].join("\n"),
+    "18. GARDENS. Huge overgrown parks. Tribes of apes pelt strangers with fruit; Oldbark the treant walks with polite heroes. " + "Vines and flowers everywhere. ".repeat(60),
+  ],
+  { visibility: "dm", pinned: true },
+);
+const GUILD = long("DM: The Mage Guild and Omega", [
+  "THE GREAT HALL. A red carpet runs to a grand stair; cranium rats nest beneath it. " + "Dust lies thick on everything. ".repeat(30),
+  "THE LIBRARY. Two iron golems walk the aisles. A huge painting covers the main wall. " + "Swarms of flying books flap about. ".repeat(20),
+  "TOP FLOOR. Student rooms (one has a spitting mimic posing as a chest), the professor's quarters, and the astronomy room.",
+  "- Professor's quarters: an invisible imp jeers at the heroes and hides a Necklace of Fireballs in the wall.",
+  "- Astronomy room: a perfect floating orrery. Its sun is a ball of molten gold the size of a melon; it must be cooled before anyone can carry it, and then it sets into a Golden Sun Icon (1,000 gp). One moon is a Moonstone (1,000 gp).",
+]);
+const scorer = (query) => {
+  const idf = computeIdf([query], "english");
+  return (text) => lexicalScore(query, text, idf, "english");
+};
+const excerptFor = (query) => (value, max) => loreExcerpt(value, max, scorer(query));
+
+test("a pinned note shows the stretch nearest the moment, not its first lines", () => {
+  const query = "Inside the sunken tower\nSwift swims down to the workshop and searches the worktable";
+  const { text } = renderLoreBlock({ pinned: [RUINS], picked: [], budget: LORE_BUDGET_MAX, excerpt: excerptFor(query) });
+  assert.match(text, /2nd, Workshop/, "the workshop's floor reaches the DM");
+  assert.match(text, /Diamond \(1,000 gp\)/, "and what lies in it");
+  assert.match(text, /3rd, Library/, "with the floors either side, so the DM can place it");
+  assert.ok(!/The ruins of Vorelion spread/.test(text), "the note's opening is not what rides");
+  // A pinned note used to show its first 300 characters whatever the moment.
+  const old = loreExcerpt(RUINS, 300);
+  assert.ok(!/Workshop/.test(old), `the old pinned excerpt never reached the tower: ${old}`);
+  // With no scorer (no moment to read), the head, as before.
+  assert.match(loreExcerpt(RUINS, PINNED_EXCERPT), /^The ruins of Vorelion/);
+});
+
+test("a long excerpt is the best passage and its neighbours, marked where it is cut", () => {
+  const excerpt = loreExcerpt(GUILD, 2_000, scorer("we search the astronomy room and the orrery"));
+  assert.ok(excerpt.length <= 2_000, `${excerpt.length}`);
+  assert.match(excerpt, /molten gold/);
+  assert.match(excerpt, /Professor's quarters/, "the passage before rides beside it");
+  assert.match(excerpt, /^\.\.\. /, "a cut at the front is marked");
+  // A short body is whole, unmarked.
+  assert.equal(loreExcerpt(entry("short", "Short", "Brief."), 2_000, scorer("brief")), "Brief.");
+});
+
+test("a declared search is read from the players' words", () => {
+  for (const ask of [
+    "Swift searches the chamber",
+    "[Swift | attempt] We search the room",
+    "Loot the bodies",
+    "Isabel checks the desk for a false bottom",
+    "we look around the observatory",
+    "Kramer examines the orrery",
+    "Swift goes through the drawers",
+    "Should we search it first?",
+  ]) {
+    assert.ok(declaresSearch(ask), ask);
+  }
+  for (const ask of ["We head for the Mage Guild", "Kramer casts Eldritch Blast at the golem", "I research the history of Vorelion", "What do we know about Rubick?", ""]) {
+    assert.ok(!declaresSearch(ask), ask);
+  }
+});
+
+test("a search turn lets the nearest note ride whole, inside a larger budget only a search gets", () => {
+  assert.equal(loreBudgetChars(1_000_000, 0), LORE_BUDGET_MAX);
+  assert.equal(loreBudgetChars(1_000_000, 0, true), LORE_SEARCH_BUDGET_MAX);
+  assert.equal(loreBudgetChars(1_000, 0, true), 4_000, "a small window's share still bounds a search");
+  const big = { ...GUILD, body: `${GUILD.body}\n\n${"THE KITCHEN. Broken crockery floats in the air. ".repeat(80)}` };
+  const others = CORPUS.slice(0, 3).map((value) => ({ entry: value, reason: "words match" }));
+  const picked = [{ entry: big, reason: "the ask names it" }, ...others];
+  const query = "we search the astronomy room";
+  const plain = renderLoreBlock({ pinned: [], picked, budget: loreBudgetChars(1_000_000, 0), excerpt: excerptFor(query) });
+  const search = renderLoreBlock({
+    pinned: [],
+    picked,
+    budget: loreBudgetChars(1_000_000, 0, true),
+    excerpt: excerptFor(query),
+    steps: SEARCH_EXCERPT_STEPS,
+  });
+  assert.ok(big.body.length > 2_000 && big.body.length < 12_000, `${big.body.length}`);
+  assert.ok(search.text.includes(big.body.slice(0, 200)) && search.text.includes(big.body.slice(-200)), "the whole note rides on a search");
+  assert.ok(!plain.text.includes(big.body.slice(-200)) || !plain.text.includes(big.body.slice(0, 200)), "an ordinary turn keeps an excerpt");
+  assert.match(plain.text, /molten gold/, "though the excerpt still holds the room asked about");
+  assert.ok(search.trace.picks.every((pick) => pick.included));
+  assert.ok(search.trace.chars <= search.trace.budgetChars && plain.trace.chars <= plain.trace.budgetChars);
 });
 
 test("a secret entry is marked in the prompt and in the trace", () => {

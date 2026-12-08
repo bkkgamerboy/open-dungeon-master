@@ -208,6 +208,40 @@ await test("when the pinned entries fill a small window, what they crowd out is 
   assert.ok(trace.lore.chars <= trace.lore.budgetChars);
 });
 
+// Build 42, played for real (Deicide, Gambler's Cove, Dec 2026): a pinned
+// DM note ran area by area, the tower's workshop four lines into its
+// section, and the turn carried the note's first 300 characters. The DM
+// searched a landing it made up and found nothing.
+await test("a declared search carries the place's note at length, and only a search gets the bigger budget", async () => {
+  const ruins = lore(
+    "DM: The ruins, area by area",
+    [
+      `The ruins spread over miles of jungle and swamp. ${"Broken avenues run between collapsed towers. ".repeat(40)}`,
+      "16. THE VAULT. A fifty-foot cube lined with adamantine, empty but for claw marks.",
+      [
+        "17. TOWER OF THE GRAND MAGUS. In the lake, a tiled roof just above the water. Five floors, spiral stairs in each room's corner:",
+        "- 3rd, Library: flooded, dim. An aboleth lives here.",
+        "- 2nd, Workshop: flooded, murky. Floating among broken tools: a Potion of Heroism, and a Diamond (1,000 gp) on the worktable among half-cut gems.",
+        "- 1st, Music Room: flooded. Two pieces of a golden disc.",
+      ].join("\n"),
+      `18. GARDENS. Overgrown parks full of apes. ${"Vines and flowers everywhere. ".repeat(60)}`,
+    ].join("\n\n"),
+    { visibility: "dm" },
+  );
+  getDatabase().prepare(`UPDATE lore_entries SET pinned = 1 WHERE id = ?`).run(ruins.id);
+  await embedPendingLore(campaign.id);
+  const search = await turnOn("Swift swims down to the workshop and searches the worktable and the floating debris.", 131_072);
+  assert.match(search.block, /2nd, Workshop/, "the workshop reaches the DM");
+  assert.match(search.block, /Diamond \(1,000 gp\)/, "and what the search can find there");
+  const tools = dmTurnToolTokens(getCampaignById(campaign.id));
+  const retrieval = computeBudgets(promptWindowTokens(131_072, tools)).retrieval;
+  assert.equal(search.trace.lore.budgetChars, loreBudgetChars(retrieval, 0, true), "a search takes the search budget");
+  assert.ok(search.trace.lore.chars <= search.trace.lore.budgetChars);
+  const plain = await turnOn("We swim back up to the roof and climb out.", 131_072);
+  assert.equal(plain.trace.lore.budgetChars, loreBudgetChars(retrieval, 0), "any other turn keeps the ordinary budget");
+  assert.ok(plain.trace.lore.budgetChars < search.trace.lore.budgetChars);
+});
+
 server.close();
 removeTempDir(dir);
 console.log(`test-lore-retrieval: ${passed} passed`);

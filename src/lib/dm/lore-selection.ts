@@ -62,14 +62,31 @@ const MIN_CORPUS = 3;
 // the retrieval share (context-budget.ts computeBudgets) less what the house
 // rules took of it. Never under LORE_BUDGET_MIN, so a small window still
 // carries an entry or two (the old fixed 1,600 characters sat between the
-// two bounds), and never over LORE_BUDGET_MAX: six entries at the full
-// excerpt with a few pinned beside them, about 1,500 tokens.
+// two bounds), and never over LORE_BUDGET_MAX: since build 42 (2,000-character
+// excerpts, world-lore-logic.ts) about 3,000 tokens, a pinned note or two
+// and the nearest picks at length. A turn that declares a search may take
+// LORE_SEARCH_BUDGET_MAX, about 6,000 tokens, so the note on the place being
+// searched can ride whole; only a search pays for that.
 export const LORE_BUDGET_MIN = 800;
-export const LORE_BUDGET_MAX = 6_000;
+export const LORE_BUDGET_MAX = 12_000;
+export const LORE_SEARCH_BUDGET_MAX = 24_000;
 
-export function loreBudgetChars(retrievalTokens: number, houseRulesChars: number): number {
+export function loreBudgetChars(retrievalTokens: number, houseRulesChars: number, search = false): number {
   const share = Math.floor((Number.isFinite(retrievalTokens) ? retrievalTokens : 0) * CHARS_PER_TOKEN) - Math.max(0, houseRulesChars);
-  return Math.max(LORE_BUDGET_MIN, Math.min(LORE_BUDGET_MAX, share));
+  return Math.max(LORE_BUDGET_MIN, Math.min(search ? LORE_SEARCH_BUDGET_MAX : LORE_BUDGET_MAX, share));
+}
+
+// Whether the players' words this turn declare a search: "search the
+// room", "we loot the bodies", "Swift checks the desk for a false bottom".
+// English only, like the other intent reads of the players' own words; a
+// turn it misses keeps the ordinary excerpts. A question about searching
+// ("should we search it?") still counts: the note costs a little, the
+// answer may need it.
+const SEARCH_WORDS =
+  /\b(?:search(?:es|ed|ing)?|loot(?:s|ed|ing)?|rummag\w*|ransack\w*|scour\w*|frisk\w*|examin\w*|inspect\w*|investigat\w*|look(?:s|ing)?\s+(?:around|about|through|for|under|behind|inside|in)\b|check(?:s|ed|ing)?\s+(?:the|a|an|for|under|behind|inside|every|each|all|his|her|their|its)\b|comb(?:s|ed|ing)?\s+(?:through|the)\b|go(?:es)?\s+through\s+(?:the|his|her|their|its)\b)/i;
+
+export function declaresSearch(ask: string): boolean {
+  return SEARCH_WORDS.test(ask);
 }
 
 export type LoreCandidate = {

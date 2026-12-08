@@ -152,7 +152,7 @@ export function ChecksBlock({ data, set }: Props) {
   const put = (patch: Mech) => set({ checks: clean({ ...checks, ...patch }) });
   const bonused = Object.keys(skillBonus);
   return (
-    <MechGroup title="What it adds to checks" summary={[num(checks.bonus) ? `+${num(checks.bonus)} to every check` : "", ...bonused.map((skill) => `+${skillBonus[skill]} ${skill.replace(/_/g, " ")}`), list(checks.advantage).length ? `advantage on ${list(checks.advantage).join(", ").replace(/_/g, " ")}` : ""].filter(Boolean).join(", ") || "nothing"} open={Object.keys(checks).length > 0}>
+    <MechGroup title="What it adds to checks" summary={[num(checks.bonus) ? `+${num(checks.bonus)} to every check` : "", ...bonused.map((skill) => `+${skillBonus[skill]} ${skill.replace(/_/g, " ")}`), list(checks.advantage).length ? `advantage on ${list(checks.advantage).join(", ").replace(/_/g, " ")}` : "", checks.hardToPerceive === true ? "hard to perceive" : ""].filter(Boolean).join(", ") || "nothing"} open={Object.keys(checks).length > 0}>
       <NumberField label="Every ability check" value={num(checks.bonus)} min={-5} max={5} onChange={(bonus) => put({ bonus: optional(bonus) })} />
       <div className="col-span-2 sm:col-span-4">
         <span className="text-[11px] text-stone-400">A bonus to these skills</span>
@@ -165,6 +165,7 @@ export function ChecksBlock({ data, set }: Props) {
         <span className="text-[11px] text-stone-400">Advantage on</span>
         <ToggleChips options={SKILL_IDS} labels={SKILL_LABELS} selected={list(checks.advantage)} onChange={(next) => put({ advantage: next.length ? next : undefined })} />
       </div>
+      <CheckField label="Hard to perceive (Perception against the wearer at disadvantage)" checked={checks.hardToPerceive === true} onChange={(on) => put({ hardToPerceive: on || undefined })} />
     </MechGroup>
   );
 }

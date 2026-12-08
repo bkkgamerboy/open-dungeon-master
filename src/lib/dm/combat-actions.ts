@@ -17,6 +17,7 @@ import { handsBusy } from "@/lib/dm/cast-rules";
 import { tilesBetween, wallBetween } from "@/lib/dm/attack-spatial";
 import { seenClearlyDespiteTraits } from "@/lib/dm/hide-traits";
 import { rollCharacterCheck } from "@/lib/dm/contest-roll";
+import { hardToPerceiveBy } from "@/lib/srd/item-check-riders";
 import { rollCard } from "@/lib/dm/roll-card";
 import { resolveEnemyRef, publishEncounter } from "@/lib/dm/enemy-damage";
 import { HELP_FOR_A_CHECK, HELPED } from "@/lib/dm/help-logic";
@@ -74,15 +75,25 @@ export function hide(
   // Compared against the sharpest living enemy's real passive Perception
   // rather than left to judgement.
   const watchers = listEnemies(encounter.id).filter((enemy) => enemy.status === "alive");
+  // A Cloak of Elvenkind puts the watchers' Perception against its wearer
+  // at disadvantage: 5 off their passive score (item-check-riders.ts).
+  const cloak = hardToPerceiveBy(sheet.equipment);
   const sharpest = watchers.reduce(
-    // A Keen sense adds its advantage: +5 (statblock.ts watchfulPassivePerception).
-    (best, enemy) => Math.max(best, watchfulPassivePerception(enemy.stats)),
+    // A Keen sense adds its advantage: +5, cancelled by the cloak's
+    // disadvantage (statblock.ts watchfulPassivePerception).
+    (best, enemy) => Math.max(best, watchfulPassivePerception(enemy.stats, { hardToPerceive: Boolean(cloak) })),
     0,
   );
   const hidden = !stealth.autoFailed && stealth.total >= sharpest;
   if (hidden) {
     addSheetCondition(campaign, getSheetById(sheet.id) ?? sheet, HIDDEN, { rounds: 10 });
   }
+  const notes = [
+    ...stealth.notes,
+    ...(cloak && watchers.length
+      ? [`${cloak}: the watchers' passive Perception against ${sheet.name} is 5 lower (disadvantage; a Keen sense's advantage cancels it).`]
+      : []),
+  ];
   return {
     ok: true,
     action: "Hide",
@@ -90,7 +101,7 @@ export function hide(
     stealth: stealth.total,
     ...(watchers.length ? { vsPassivePerception: sharpest } : {}),
     hidden,
-    ...(stealth.notes.length ? { notes: stealth.notes } : {}),
+    ...(notes.length ? { notes } : {}),
     note: hidden
       ? `${sheet.name} is hidden. Their next attack has advantage and reveals them; the server applies both.`
       : `${sheet.name} stays in plain sight: ${stealth.total} does not beat a passive Perception of ${sharpest}.`,

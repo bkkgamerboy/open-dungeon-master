@@ -5,8 +5,8 @@ import { listLoreWithEmbeddings } from "@/lib/db/lore";
 import { listRuleChunksWithEmbeddings } from "@/lib/db/rules";
 import { embed, similarityOf } from "@/lib/embeddings";
 import { probeCustomContextWindow, storyContextTokens } from "@/lib/model-client";
-import { loreExcerpt, renderLoreBlock, type LoreTrace, type WorldLoreEntry } from "@/lib/dm/world-lore-logic";
-import { loreBudgetChars, selectLore, type LoreMoment } from "@/lib/dm/lore-selection";
+import { loreExcerpt, renderLoreBlock, SEARCH_EXCERPT_STEPS, type LoreTrace, type WorldLoreEntry } from "@/lib/dm/world-lore-logic";
+import { declaresSearch, loreBudgetChars, selectLore, type LoreMoment } from "@/lib/dm/lore-selection";
 import { computeBudgets, promptWindowTokens } from "@/lib/dm/context-budget";
 import { selectRuleChunks } from "@/lib/dm/rules-activation-logic";
 import { renderHouseRules, renderVariantRules } from "@/lib/dm/rules-logic";
@@ -189,13 +189,18 @@ export async function buildTurnRetrieval(
         // A long body shows the passage nearest the moment, scored against
         // the query's own terms the way search_lore's passages are.
         const passageIdf = computeIdf([query], language);
+        // A declared search gets the notes at length (build 42): what it can
+        // turn up is written there, and a DM shown fifty words of a note
+        // searched an invented landing and found nothing.
+        const search = declaresSearch(moment.ask);
         const rendered = renderLoreBlock({
           pinned: pinnedLore,
           picked: selection.picked.map((pick) => ({ entry: byId.get(pick.id)!, reason: pick.reason })),
           held: selection.held.map((held) => ({ entry: byId.get(held.id)!, reason: held.reason, close: held.close })),
-          budget: loreBudgetChars(retrievalTokens, houseRulesBlock.length),
+          budget: loreBudgetChars(retrievalTokens, houseRulesBlock.length, search),
           excerpt: (entry, max) =>
             loreExcerpt(entry, max, query ? (text) => lexicalScore(query, text, passageIdf, language) : undefined),
+          ...(search ? { steps: SEARCH_EXCERPT_STEPS } : {}),
         });
         loreBlock = rendered.text;
         loreTrace = rendered.trace;

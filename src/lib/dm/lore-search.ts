@@ -7,7 +7,7 @@ import { computeIdf, fuseRanked, lexicalScore } from "@/lib/dm/fusion-logic";
 import { hasWorldDoc, worldView } from "@/lib/db/world-forge";
 import { listPrepCards } from "@/lib/db/prep-cards";
 import { getCampaignById } from "@/lib/db/campaigns";
-import { bestPassage } from "@/lib/dm/passage";
+import { bestPassage, passageWindow } from "@/lib/dm/passage";
 import { placementOf } from "@/lib/dm/prep-logic";
 import { typeFor } from "@/lib/worldforge/model";
 
@@ -60,6 +60,11 @@ export const searchLoreTool = {
 
 const RESULT_LIMIT = 8;
 const TEXT_CLIP = 400;
+// A world lore hit answers with the stretch of the entry around its nearest
+// passage, up to this much (build 42): a pack's DM note runs room by room,
+// and the room a search is in is often a line or two past the one that
+// matched the query.
+const LORE_HIT_CLIP = 1_200;
 
 // Fact categories that a tool-call category filter maps onto.
 const FACT_CATEGORY_MAP: Record<string, string[]> = {
@@ -123,6 +128,8 @@ export async function handleSearchLore(
   // in the body answers.
   const passageIdf = computeIdf([query], language);
   const passage = (body: string) => bestPassage(body, (text) => lexicalScore(query, text, passageIdf, language), TEXT_CLIP);
+  const loreWindow = (body: string) =>
+    passageWindow(body, (text) => lexicalScore(query, text, passageIdf, language), LORE_HIT_CLIP);
 
   // Lead-authored world lore.
   if (
@@ -137,7 +144,7 @@ export async function handleSearchLore(
         id: `lore:${entry.id}`,
         source: "world lore",
         ref: `${entry.category}: ${entry.title}`,
-        text: passage(entry.body),
+        text: loreWindow(entry.body),
         haystack: `${entry.title} ${entry.tags.join(" ")} ${entry.body}`,
         embedding,
       });

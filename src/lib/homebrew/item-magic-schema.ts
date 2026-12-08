@@ -82,6 +82,9 @@ export const checkRidersSchema = z.object({
   bonus: int(-5, 5).optional(),
   skillBonus: z.partialRecord(z.enum(SKILL_IDS), int(-10, 10)).optional(),
   advantage: z.array(z.enum(SKILL_IDS)).max(SKILL_IDS.length).optional(),
+  // Perception checks to perceive the wearer have disadvantage (Cloak of
+  // Elvenkind): src/lib/srd/item-check-riders.ts hardToPerceiveBy.
+  hardToPerceive: flag,
 });
 
 export const itemSpellSchema = z.object({
@@ -117,7 +120,7 @@ export type ItemMagic = {
   weaponRiders?: WeaponRiders;
   armorRiders?: ArmorRiders;
   charges?: ChargeRule;
-  checks?: { bonus?: number; skillBonus?: Partial<Record<(typeof SKILL_IDS)[number], number>>; advantage?: string[] };
+  checks?: { bonus?: number; skillBonus?: Partial<Record<(typeof SKILL_IDS)[number], number>>; advantage?: string[]; hardToPerceive?: boolean };
   spells?: ItemSpell[];
   attunedBy?: AttunementRule;
   cursed?: boolean;
