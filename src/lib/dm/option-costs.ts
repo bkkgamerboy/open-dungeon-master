@@ -173,3 +173,26 @@ const WORDS: Record<HeldOption["cost"], string> = {
 export function channelOptionsHeld(sheet: OptionSheet): string[] {
   return channelOptions(sheet).map((option) => `${option.name} (${WORDS[option.cost]})`);
 }
+
+// The Channel Divinity options the server resolves whole through
+// use_resource (src/lib/dm/feature-spends.ts), each with the variant that
+// names it. Named to a casting tool as if it were a spell, it is refused
+// with this redirect before anything is spent: the model spending the use
+// through one tool and asking another for the effect is how Radiance of the
+// Dawn was lost with nobody burned.
+const SERVER_CHANNEL_OPTIONS: Array<[RegExp, string, string]> = [
+  [/radiance of the dawn/, "Radiance of the Dawn", "radiance of the dawn"],
+  [/turn the unholy/, "Turn the Unholy", "turn the unholy"],
+  [/turn undead|destroy undead/, "Turn Undead", "turn undead"],
+  [/sacred weapon/, "Sacred Weapon", "sacred weapon"],
+  [/preserve life/, "Preserve Life", "preserve life"],
+];
+
+export function channelOptionCastProblem(spell: string, who: string): string | null {
+  const found = SERVER_CHANNEL_OPTIONS.find(([pattern]) => pattern.test(plain(spell)));
+  if (!found) {
+    return null;
+  }
+  const [, name, variant] = found;
+  return `${name} is ${who}'s Channel Divinity, not a spell. Call use_resource alone with resource "Channel Divinity" and variant "${variant}": the server spends the use and the action, rolls every save and applies the result. Nothing was spent.`;
+}

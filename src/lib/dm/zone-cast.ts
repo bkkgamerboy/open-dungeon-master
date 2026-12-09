@@ -28,6 +28,8 @@ import { holdGasesBack } from "@/lib/battlemap/zones-walls";
 import { quakeShake } from "@/lib/dm/zone-quake";
 import { breakConcentration, clearSpellConditionsByName, concentrationRoundsFor } from "@/lib/dm/concentration";
 import { casterHolds, liveZones, publishZones, saveZones } from "@/lib/dm/zone-store";
+import { footprintDistance } from "@/lib/battlemap/footprint";
+import { tokenFootprint } from "@/lib/dm/board-reach";
 
 export type ZoneCast = {
   spell: string;
@@ -176,6 +178,37 @@ function endCasting(campaign: Campaign, zone: SpellZone) {
     setEnemyConcentration(enemy.id, null);
     clearSpellConditionsByName(campaign, zone.spell, undefined, enemy.id);
   }
+}
+
+// Radiance of the Dawn (src/lib/dm/feature-spends.ts): any magical darkness
+// within `feet` of the cleric is dispelled, whatever its level. An area with
+// any square that close ends whole, as Daylight's overlap does above, and
+// its caster's concentration on it with it. Returns the spells that ended;
+// off the map, or with none that close, nothing.
+export function dispelDarknessNear(campaign: Campaign, refId: string, feet: number): string[] {
+  const encounter = getActiveBoard(campaign.id);
+  const map = encounter ? getBattleMapForEncounter(encounter.id) : null;
+  const token = map ? getTokenByRef(map.id, refId) : null;
+  if (!encounter || !map || !token) {
+    return [];
+  }
+  const reach = Math.floor(feet / 5);
+  const size = tokenFootprint(token);
+  const zones = liveZones(map, encounter);
+  const dark = zones.filter(
+    (zone) =>
+      zoneRowFor(zone)?.darkness &&
+      zone.cells.some((cell) => footprintDistance(token, size, { x: cell % map.width, y: Math.floor(cell / map.width) }, 1) <= reach),
+  );
+  if (!dark.length) {
+    return [];
+  }
+  saveZones(map.id, zones.filter((zone) => !dark.includes(zone)));
+  for (const zone of dark) {
+    endCasting(campaign, zone);
+  }
+  publishZones(campaign.id);
+  return dark.map((zone) => zone.spell);
 }
 
 // Fire reaching a creature in a Web burns the web's cube around it away

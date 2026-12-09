@@ -34,6 +34,7 @@ import type { SaveAbilityId } from "@/lib/srd/condition-effects";
 import { castRedirect } from "@/lib/dm/cast-redirect";
 import { overchannelProblem, payOverchannel, sculptedIds } from "@/lib/dm/caster-features";
 import { maximumOf } from "@/lib/dm/heal-spell";
+import { channelOptionCastProblem } from "@/lib/dm/option-costs";
 
 const FEET_PER_TILE = 5;
 
@@ -100,6 +101,12 @@ export function planAoeSpell(
   const caster = stale ? (getSheetById(stale.id) ?? stale) : null;
   if (!caster) {
     return { error: `casterId "${input.casterId}" is not a character in GAME STATE; nothing was cast.` };
+  }
+  // A Channel Divinity option (Radiance of the Dawn) is no spell: it goes
+  // through use_resource, which rolls its saves and damage itself.
+  const channel = channelOptionCastProblem(input.spell, caster.name);
+  if (channel) {
+    return { error: channel };
   }
   const authors = spellAuthorsFor(campaign);
   const resolved = spellMechanicsFor({ spell: input.spell, userIds: authors });

@@ -20,6 +20,7 @@ import { casterViewsOf, notReadyReason, spellbookOf } from "@/lib/srd/spell-prep
 import { wearsUntrainedArmor } from "@/lib/srd/armor";
 import { matchWeapon } from "@/lib/srd/weapons";
 import { spendAction, spendCastAttack, type TurnBudget } from "@/lib/dm/action-budget";
+import { channelOptionCastProblem } from "@/lib/dm/option-costs";
 import { masteredSpell, pactLevelFor } from "@/lib/dm/cast-slot-choice";
 
 export type CastRefusal = { error: string };
@@ -114,6 +115,7 @@ export function spellHeldProblem(
   }
   const ready = [...new Set(lists.flatMap((entry) => [...(entry.cantrips ?? []), ...entry.known, ...entry.prepared]))];
   return (
+    channelOptionCastProblem(spell, sheet.name) ??
     notReadyReason(casting, facts?.name ?? spell) ??
     notReadyReason(casting, spell) ??
     `${sheet.name} cannot cast "${spell}": it is not among the spells they know or have prepared (${ready.join(", ") || "none"}).`

@@ -14,7 +14,7 @@
 import { allocateSeq, type Campaign } from "@/lib/db/campaigns";
 import { getBattleMapForEncounter, getTokenByRef } from "@/lib/db/battle-maps";
 import { getDmTurn } from "@/lib/db/dm-turns";
-import { getActiveEncounter, listEnemies, patchEnemyConditions } from "@/lib/db/encounters";
+import { getActiveEncounter, getEnemy, listEnemies, patchEnemyConditions } from "@/lib/db/encounters";
 import { listRecentRolls } from "@/lib/db/rolls";
 import { insertSheetAudit } from "@/lib/db/sheet-audit";
 import { getSheetById, listSheets, patchSheet } from "@/lib/db/sheets";
@@ -28,7 +28,13 @@ import { effectiveMaxHp, incapacitatedBy, removeConditions, type ConditionMetaMa
 import { rollFeatureSave } from "@/lib/dm/contest-roll";
 import { healDeathHook } from "@/lib/dm/death";
 import { applyEnemyDamage, publishEncounter } from "@/lib/dm/enemy-damage";
-import { rollEnemySave } from "@/lib/dm/forced-save";
+import { rollEnemySave, settleFailedSave } from "@/lib/dm/forced-save";
+import { wallBetween } from "@/lib/dm/attack-spatial";
+import { charmedBy } from "@/lib/dm/enemy-profile";
+import { outOfReach } from "@/lib/dm/spell-planes";
+import { rollCard, sheetAttacker } from "@/lib/dm/roll-card";
+import { rollOn } from "@/lib/roll-labels";
+import { dispelDarknessNear } from "@/lib/dm/zone-cast";
 import { prepareResourceCharge, type ResourceCharge } from "@/lib/dm/resource-turn";
 import { commandersStrike, commandersStrikeCharge, knowsManeuver, rally } from "@/lib/dm/maneuver-uses";
 import type { ResourceAction } from "@/lib/srd/class-resources";
@@ -124,18 +130,26 @@ export function featureVariantSpend(
   const def = matchResource(resourceName);
   const wanted = (variant ?? "").trim().toLowerCase();
   if (def?.id === "channel_divinity") {
-    if (/turn the unholy/.test(wanted)) {
+    // The option may ride the resource's own name ("Channel Divinity:
+    // Radiance of the Dawn") with no variant, as the generic path's cost
+    // reads it (mutations.ts optionCost): left to that path, the use was
+    // spent and nothing resolved.
+    const option = `${wanted} ${resourceName.trim().toLowerCase()}`;
+    if (/turn the unholy/.test(option)) {
       return spend(campaign, turnId, sheet, def.id, "action", reason, () =>
         turnUndead(campaign, turnId, sheet, { types: /undead|fiend/i, destroy: false, name: "Turn the Unholy" }),
       );
     }
-    if (/turn|destroy undead/.test(wanted)) {
+    if (/radiance/.test(option)) {
+      return spend(campaign, turnId, sheet, def.id, "action", reason, () => radianceOfTheDawn(campaign, turnId, sheet));
+    }
+    if (/turn|destroy undead/.test(option)) {
       return spend(campaign, turnId, sheet, def.id, "action", reason, () => turnUndead(campaign, turnId, sheet));
     }
-    if (/sacred weapon/.test(wanted)) {
+    if (/sacred weapon/.test(option)) {
       return spend(campaign, turnId, sheet, def.id, "action", reason, () => sacredWeapon(sheet));
     }
-    if (/preserve life/.test(wanted)) {
+    if (/preserve life/.test(option)) {
       return spend(campaign, turnId, sheet, def.id, "action", reason, () =>
         preserveLife(campaign, turnId, sheet, targetId, reason),
       );
@@ -292,7 +306,9 @@ function turnUndead(
     const conditions = enemy.conditions.includes(TURNED) ? enemy.conditions : [...enemy.conditions, TURNED];
     const meta: ConditionMetaMap = {
       ...(enemy.conditionMeta as ConditionMetaMap),
-      [TURNED]: { rounds: 10, source: sheet.id },
+      // Taking any damage ends it (SRD 5.1, Turn Undead): the damage path
+      // clears it (src/lib/dm/spell-effects.ts spellEffectsOnEnemyDamage).
+      [TURNED]: { rounds: 10, source: sheet.id, endsOnDamage: true },
     };
     patchEnemyConditions(enemy.id, conditions, meta);
     outcomes.push(`${enemy.displayName} is turned for a minute (WIS ${save.total ?? "failed"} vs DC ${dc}).`);
@@ -302,6 +318,114 @@ function turnUndead(
     result: {
       turnUndead: outcomes,
       note: "A turned undead spends its turns moving as far from the cleric as it can, takes no reactions, and may only Dash or try to escape; taking any damage ends it. Narrate these results; do not set frightened by hand.",
+    },
+  };
+}
+
+// Radiance of the Dawn (Light domain, cleric 2), SRD 5.1: as an action the
+// cleric's holy symbol flares. Any magical darkness within 30 feet is
+// dispelled, and each hostile creature within 30 feet makes a CON save
+// against the cleric's spell DC, taking 2d10 + the cleric level in radiant
+// damage on a failure and half on a success. A creature behind total cover
+// from the cleric is not affected. One roll lands on everything it catches,
+// as an area's does (src/lib/dm/aoe-damage.ts).
+//
+// Before this the use was spent on the generic path, which took the action
+// too, and the model was left to deal the damage: it sent the burst through
+// aoe_damage as a spell the cleric does not hold, or spent the option again
+// with the action already gone, and was refused either way. The Channel
+// Divinity use was gone and nobody was burned (Deicide, Vorelion's arena,
+// Dec 2026).
+const RADIANCE_RANGE_FEET = 30;
+
+function radianceOfTheDawn(campaign: Campaign, turnId: string, sheet: CharacterSheet): Resolution {
+  const light =
+    holdsFeature(sheet, "channel divinity: radiance of the dawn", "radiance of the dawn") ||
+    [sheet.subclass, ...(sheet.classes ?? []).map((entry) => entry.subclass ?? "")].some((name) => /\blight\b/i.test(name ?? ""));
+  if (!light) {
+    return { error: `${sheet.name} does not have Radiance of the Dawn (a Light domain cleric's Channel Divinity). Nothing was spent.` };
+  }
+  const encounter = getActiveEncounter(campaign.id);
+  const turn = getDmTurn(turnId);
+  if (!encounter || !turn) {
+    return { error: "Radiance of the Dawn needs something to strike: start the encounter first. Channel Divinity was not spent." };
+  }
+  const derived = computeSheetDerived(sheet);
+  const dc = derived.spellSaveDc ?? 8 + derived.proficiencyBonus + derived.abilityMods.wis;
+  const clericLevel = classLevelOf(sheet, "cleric") || sheet.level;
+  const caught = listEnemies(encounter.id).filter(
+    (enemy) =>
+      enemy.status === "alive" &&
+      !outOfReach({ name: enemy.displayName, conditions: enemy.conditions }) &&
+      // SRD 5.1, Charmed: no harmful magic at the charmer.
+      !charmedBy(sheet.conditions, sheet.conditionMeta as ConditionMetaMap, enemy.id) &&
+      within(campaign.id, sheet.id, enemy.id, RADIANCE_RANGE_FEET) &&
+      !wallBetween(encounter.id, sheet.id, enemy.id),
+  );
+  const dispelled = dispelDarknessNear(campaign, sheet.id, RADIANCE_RANGE_FEET);
+  if (!caught.length && !dispelled.length) {
+    return {
+      error: `No hostile creature is within ${RADIANCE_RANGE_FEET} feet of ${sheet.name} with a clear line to them, and no magical darkness is that close. Channel Divinity was not spent.`,
+    };
+  }
+  const outcomes: string[] = [];
+  let encounterOver: Record<string, unknown> = {};
+  if (caught.length) {
+    const sheets = listSheets(campaign.id);
+    const byId = new Map(sheets.map((entry) => [entry.id, entry]));
+    const roll = rollCard(
+      campaign,
+      turn,
+      null,
+      "damage",
+      rollOn("Radiance of the Dawn (radiant)", caught.map((enemy) => enemy.displayName)),
+      `2d10+${clericLevel}`,
+      sheetAttacker(sheet),
+    );
+    const full = Math.max(1, roll.total);
+    for (const stale of caught) {
+      const enemy = getEnemy(stale.id) ?? stale;
+      if (enemy.status !== "alive") {
+        continue;
+      }
+      const save = rollEnemySave(campaign.id, enemy, "con", dc, {
+        magical: true,
+        record: { turn, detail: `${enemy.displayName}: CON save against Radiance of the Dawn` },
+      });
+      const amount = save.success ? Math.floor(full / 2) : full;
+      const verdict = save.success ? "saves" : "fails";
+      const hpBefore = enemy.currentHp;
+      const applied: Record<string, unknown> = amount > 0
+        ? applyEnemyDamage(campaign, turn, encounter, enemy, amount, sheets, byId, "radiant", { magical: true })
+        : {};
+      const after = getEnemy(enemy.id);
+      const taken = Math.max(0, hpBefore - (after?.currentHp ?? hpBefore));
+      const fate = applied.dead ? ", and is slain" : applied.down ? ", and falls" : "";
+      outcomes.push(
+        `${enemy.displayName} ${verdict} (CON ${save.total ?? "failed outright"} vs DC ${dc}) and takes ${taken} radiant${fate}.${applied.damageNote ? ` ${String(applied.damageNote)}` : ""}`,
+      );
+      // What a failed save cost, so legendary_resist can settle it as a
+      // success: half the damage back (src/lib/dm/legendary-tools.ts).
+      if (!save.success) {
+        settleFailedSave(campaign.id, enemy.id, { refund: taken - Math.floor(taken / 2) });
+      }
+      if (applied.encounterOver) {
+        encounterOver = {
+          encounterOver: true,
+          outcome: applied.outcome,
+          ...(applied.xpAwarded ? { xpAwarded: applied.xpAwarded } : {}),
+        };
+      }
+    }
+    publishEncounter(campaign.id);
+  }
+  return {
+    result: {
+      radianceOfTheDawn: outcomes,
+      ...(caught.length ? { damage: `2d10+${clericLevel} radiant, half on a CON save (DC ${dc})` } : {}),
+      ...(dispelled.length ? { darknessDispelled: dispelled } : {}),
+      ...encounterOver,
+      note: "The server rolled every save and dealt the damage; Channel Divinity and the action are spent. Narrate these results; do not call aoe_damage or apply_damage for it.",
     },
   };
 }
