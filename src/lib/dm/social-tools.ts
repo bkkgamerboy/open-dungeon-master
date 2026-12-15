@@ -449,7 +449,7 @@ function buildSocialNote(
   approval: number,
 ): string {
   const base = success
-    ? `${character} gets through to ${npc}: the check beats the DC. Narrate ${npc} yielding as far as ${attitude} disposition allows.`
+    ? `${character} gets through to ${npc}: the check beats the DC. Narrate ${npc} yielding as far as ${attitude} disposition allows: they give what was asked from what their notes say they know, at least one thing the party did not have, or, if the adventure keeps it for a later scene, say plainly why not here and who or where will tell it. Never a restatement or "I don't know" for what their notes answer.`
     : `${character} fails to sway ${npc}. Narrate the refusal or the words falling flat.`;
   const standing = ` ${npc} stands ${TIER_LABEL[friendshipTier(approval)]} toward ${character} personally.`;
   if (shifted) {

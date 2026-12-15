@@ -368,6 +368,15 @@ export function spokenLine(text: string): string {
   return /[“”"«»„]/.test(trimmed) ? trimmed : `"${trimmed}"`;
 }
 
+// A line as the transcript shows it in its own speech bubble (build 44). A
+// line its tag splits off ("Could be," Rusefelt says, keeping his voice
+// low.) ends on the comma the sentence carried on with; alone in a bubble it
+// read as cut off, so it ends the sentence there instead. The stored line
+// and the voice keep the words as written.
+export function shownLine(text: string): string {
+  return /,\s*$/.test(text) ? `${text.replace(/\s*,\s*$/, "")}.` : text;
+}
+
 // Every speaker with a line, once, in the order they first speak.
 export function speakersIn(segments: SpeechSegment[]): Speaker[] {
   const seen = new Set<string>();

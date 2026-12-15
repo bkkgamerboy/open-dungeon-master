@@ -3,7 +3,7 @@
 import { ImageOff, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { stripToolText } from "@/lib/dm/tool-text";
-import { segmentsOf, type Speaker, type SpokenLine } from "@/lib/dm/speech";
+import { segmentsOf, shownLine, type Speaker, type SpokenLine } from "@/lib/dm/speech";
 import type { CastMember } from "@/lib/dm/cast";
 import { speakerFaces } from "@/lib/speaker-faces";
 import { SpeechLine } from "@/app/campaigns/[campaignId]/SpeechLine";
@@ -132,7 +132,7 @@ export function DmContent({ content, rollsById, sheetsById, cast = [], lines, sp
             {segmentsOf(part.text.trim(), faced).map((segment, at) =>
               segment.kind === "speech" ? (
                 <SpeechLine key={at} speaker={segment.speaker} cast={cast} faces={speakerFaces(segment.speaker, sheetsById)}>
-                  <Prose text={segment.text} />
+                  <Prose text={shownLine(segment.text)} />
                 </SpeechLine>
               ) : (
                 <p key={at} className="whitespace-pre-wrap text-pretty font-serif text-base leading-relaxed text-stone-100">

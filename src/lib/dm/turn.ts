@@ -171,6 +171,7 @@ import { hazardTools, HAZARD_TOOL_NAMES } from "@/lib/dm/hazard-tools";
 import { splitDamageTool, SPLIT_DAMAGE_TOOL_NAMES } from "@/lib/dm/split-damage";
 import { petTools, PET_TOOL_NAMES } from "@/lib/dm/pet-tools";
 import { socialTools, SOCIAL_TOOL_NAMES, handleSetNpc, npcRosterForPrompt } from "@/lib/dm/social-tools";
+import { conversationPartners, latestExchange, orderRoster } from "@/lib/dm/conversation-logic";
 import { worldForPrompt } from "@/lib/dm/world-prompt";
 import { spellAuthorsFor } from "@/lib/dm/spell-authors";
 import {
@@ -591,7 +592,17 @@ export async function startDmTurn(campaignId: string) {
       })),
       directorNotes: consumePendingSparks(campaignId).map((spark) => spark.text),
       directorBlock,
-      npcs: npcRosterForPrompt(campaignId).map((npc) => ({ ...npc, world: world.npcNotes.get(npc.name) })),
+      // Whoever the party is talking to or about leads the roster with their
+      // whole line (build 44, src/lib/dm/conversation-logic.ts); the prompt
+      // keeps the first twenty, which used to be the first twenty by name.
+      npcs: (() => {
+        const roster = npcRosterForPrompt(campaignId);
+        const partners = conversationPartners(roster, latestExchange(history), campaign.gameSettings.tableLanguage);
+        return orderRoster(roster, partners, currentLocation?.name ?? "").map((npc) => ({
+          ...npc,
+          world: world.npcNotes.get(npc.name),
+        }));
+      })(),
       relationships:
         campaign.gameSettings.relationships === "off"
           ? []

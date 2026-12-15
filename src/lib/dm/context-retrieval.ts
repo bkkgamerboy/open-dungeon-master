@@ -11,6 +11,9 @@ import { computeBudgets, promptWindowTokens } from "@/lib/dm/context-budget";
 import { selectRuleChunks } from "@/lib/dm/rules-activation-logic";
 import { renderHouseRules, renderVariantRules } from "@/lib/dm/rules-logic";
 import { computeIdf, fuseRanked, lexicalScore } from "@/lib/dm/fusion-logic";
+import { listNpcs } from "@/lib/db/npcs";
+import { conversationPartners, latestExchange, loreAboutPartners, PARTNER_LORE_MAX } from "@/lib/dm/conversation-logic";
+import { LORE_PICK_MAX } from "@/lib/dm/lore-selection";
 
 // Per-turn retrieval for the DM prompt: one local embed of the current
 // moment (latest player messages + scene) is fused with IDF-weighted lexical
@@ -186,20 +189,56 @@ export async function buildTurnRetrieval(
           moment,
           language,
         );
-        // A long body shows the passage nearest the moment, scored against
-        // the query's own terms the way search_lore's passages are.
-        const passageIdf = computeIdf([query], language);
         // A declared search gets the notes at length (build 42): what it can
         // turn up is written there, and a DM shown fifty words of a note
         // searched an invented landing and found nothing.
         const search = declaresSearch(moment.ask);
+        // The NPCs the party is talking to or about bring their notes
+        // (build 44, src/lib/dm/conversation-logic.ts): "Is he a possible
+        // victim?" names nobody, and the DM answered for Rusefelt without
+        // the notes that say who he is. Their notes lead the picks, after
+        // the place a declared search is about.
+        const roster = listNpcs(campaign.id);
+        const partnerNames = conversationPartners(roster, latestExchange(history), language);
+        const partners = partnerNames
+          .map((name) => roster.find((npc) => npc.name === name))
+          .filter((npc): npc is NonNullable<typeof npc> => Boolean(npc));
+        const aboutPartners = loreAboutPartners(
+          unpinned.map(({ entry }) => entry),
+          partners,
+          language,
+        );
+        const partnerIds = new Set(aboutPartners.map((pick) => pick.id));
+        const matched = selection.picked.filter((pick) => !partnerIds.has(pick.id));
+        const reasonOf = new Map(selection.picked.map((pick) => [pick.id, pick.reason]));
+        const partnerPicks = aboutPartners.map((pick) => ({
+          id: pick.id,
+          reason: reasonOf.has(pick.id) ? `${reasonOf.get(pick.id)}; ${pick.reason}` : pick.reason,
+        }));
+        const ordered = search ? [...matched, ...partnerPicks] : [...partnerPicks, ...matched];
+        const cap = LORE_PICK_MAX + Math.min(PARTNER_LORE_MAX, partnerPicks.length, 2);
+        const picks = ordered.slice(0, cap);
+        const overCap = ordered.slice(cap).map((pick) => ({
+          entry: byId.get(pick.id)!,
+          reason: `over the cap of ${cap} entries a turn (${pick.reason})`,
+          close: true,
+        }));
+        // A long body shows the passage nearest the moment, scored against
+        // the query's own terms the way search_lore's passages are, and the
+        // names of the people in the conversation, so a long note shows the
+        // stretch about them.
+        const passageQuery = [query, ...partnerNames].filter(Boolean).join("\n");
+        const passageIdf = computeIdf([passageQuery], language);
         const rendered = renderLoreBlock({
           pinned: pinnedLore,
-          picked: selection.picked.map((pick) => ({ entry: byId.get(pick.id)!, reason: pick.reason })),
-          held: selection.held.map((held) => ({ entry: byId.get(held.id)!, reason: held.reason, close: held.close })),
+          picked: picks.map((pick) => ({ entry: byId.get(pick.id)!, reason: pick.reason })),
+          held: [
+            ...overCap,
+            ...selection.held.map((held) => ({ entry: byId.get(held.id)!, reason: held.reason, close: held.close })),
+          ],
           budget: loreBudgetChars(retrievalTokens, houseRulesBlock.length, search),
           excerpt: (entry, max) =>
-            loreExcerpt(entry, max, query ? (text) => lexicalScore(query, text, passageIdf, language) : undefined),
+            loreExcerpt(entry, max, passageQuery ? (text) => lexicalScore(passageQuery, text, passageIdf, language) : undefined),
           ...(search ? { steps: SEARCH_EXCERPT_STEPS } : {}),
         });
         loreBlock = rendered.text;
