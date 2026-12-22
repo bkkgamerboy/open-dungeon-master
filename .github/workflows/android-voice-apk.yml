@@ -86,6 +86,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Before anything is built: no known high or critical flaw in the
+      # packages of the server, the app or its mobile shell, unless
+      # scripts/audit-exceptions.json says why it is accepted and until when.
+      # The weekly dependency-audit workflow never looks at this branch.
+      # The client's own folders are scanned for what they ship: their
+      # desktop packagers never reach the APK, and the libraries its game
+      # screens bundle come from the server's node_modules, scanned whole.
+      - name: Security scan
+        run: node open-dungeon-master/scripts/check-audit.mjs open-dungeon-master --shipped client client/mobile
+      # npm cannot see the Node program inside the APK. The client project
+      # compiles it, so a newer one may not exist yet: a warning, not a stop.
+      - name: Is the APK's own Node up to date?
+        continue-on-error: true
+        run: |
+          have=${NODE_ANDROID_RELEASE#node-android-v}
+          latest=$(npm view "node@${have%%.*}" version --json | node -p "[].concat(JSON.parse(require('fs').readFileSync(0,'utf8'))).pop()")
+          if [ "$have" != "$latest" ]; then
+            echo "::warning::The APK carries Node $have; $latest is out. Look for a newer node-android release of $CLIENT_REPO."
+          fi
       - name: Add the phone's voice and the Read aloud fix to the app
         working-directory: client
         run: |

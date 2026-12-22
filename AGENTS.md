@@ -23,3 +23,12 @@ Use a named SRD creature, an original design, or a separately licensed subject
 with recorded permission. Do not let a generic prompt such as "aberration"
 introduce a beholder or mind flayer. Inspect the rendered anatomy as well as the
 prompt, and preserve the source and edit history with each art change.
+
+## Before every build
+
+Every push to `phone-voice` builds and publishes the APK, so scan first. Run
+`npm run audit:check` before committing a build. Fix what it reports by
+upgrading. If a flaw truly cannot reach this app, or no fix exists yet, record
+it in `scripts/audit-exceptions.json` with the reason and an expiry date, and
+tell the owner. The APK workflow runs the same scan on the server, the app and
+its mobile shell, and stops before building on any high or critical flaw.
