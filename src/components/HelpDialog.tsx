@@ -107,7 +107,7 @@ export function HelpDialog({
           and asks for dice rolls when the rules call for them.
         </p>
         <ModeRow label="Direct" lead>
-          Party lead only: the icon beside the microphone, or on a phone the{" "}
+          Party lead only: the icon beside the send button, or on a phone the{" "}
           <span className="text-stone-300">Direct</span> button on the bottom bar. While it is on, what you send is not
           your character&apos;s action but an authoritative story direction the DM must weave into the
           tale, or arm one of the seven canned events: Combat, Place, Social, Romance, Mystery,
@@ -160,10 +160,10 @@ export function HelpDialog({
           or press it to see why. Rider cards such as Divine Smite attach to your next attack.
         </p>
         <p>
-          The hand never replaces typing. The message box, the microphone and the send button work
-          exactly as before, and the arrow on the hand&apos;s bar puts it away. After you send a
-          card the hand puts itself away so you can read the DM&apos;s answer, and comes back out on
-          your next turn. <span className="text-stone-300">How the hand works</span>, in the
+          The hand never replaces typing. The message box and the send button work
+          exactly as before, and the arrow on the hand&apos;s bar opens it and puts it away. It
+          starts each fight put away. After you send a card, and while the enemies act, it puts
+          itself away so you can read the DM&apos;s answer, and waits there until you open it. <span className="text-stone-300">How the hand works</span>, in the
           customise sheet (the sliders), replays the two-line introduction.
         </p>
       </Section>
@@ -237,7 +237,7 @@ export function HelpDialog({
         <p>
           NPCs the party stops mentioning are archived so they do not crowd out the ones in play,
           and the party lead can see exactly what the DM was sent on the last turn, plus anything
-          the budget cut, in the Context tab.
+          the budget cut, in the Context tab (switched on under Setup).
         </p>
       </Section>
 
@@ -322,15 +322,7 @@ export function HelpDialog({
         <p>
           When narration is enabled, the DM reads its replies aloud. Use the speaker button in the
           header to unmute (browsers require one click before audio can play) and the slider to set
-          the volume. Hover a DM message to replay its narration. Push-to-talk, when configured,
-          lets you hold the microphone button to dictate your message.
-        </p>
-        <p>
-          A key can hold the microphone too: choose one under{" "}
-          <span className="text-stone-300">Dictation key</span> in your account settings (the apps
-          also have it under Audio and dice), and its name appears on the mic. Hold it in the message
-          box, or anywhere at the table outside another field, and let go when you are done. The
-          words wait in the box like the button&apos;s; only Send sends them.
+          the volume. Hover a DM message to replay its narration.
         </p>
       </Section>
 

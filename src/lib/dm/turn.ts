@@ -25,7 +25,8 @@ import {
   type DmTurn,
 } from "@/lib/db/dm-turns";
 import { DM_HALTED_PREFIX } from "@/lib/campaign-types";
-import { PC_ATTACK_PARKED } from "@/lib/dm/pc-attack";
+import { finishAttackAction } from "@/lib/dm/full-attack";
+import { handlePcAttack, PC_ATTACK_PARKED } from "@/lib/dm/pc-attack";
 import { normalizeEventKind, strictBooleanArgs } from "@/lib/dm/arg-coerce";
 import { insertCampaignMessage, listMessagesPage, listRecentMessages } from "@/lib/db/messages";
 import { narrationShown, takeNarrationSeq } from "@/lib/dm/narration-slot";
@@ -71,10 +72,11 @@ import { gateAiCall } from "@/lib/dm/ai-gate";
 import { characterAwaitingPlayer } from "@/lib/dm/player-word";
 import { enemiesOwedTurn, personRunsTable } from "@/lib/dm/enemies-due";
 import { intentAnswered, intentCorrection, intentNeedsTool, type MessageIntent } from "@/lib/dm/intent-logic";
-import { itemToolCalled, ungrantedFinds, ungrantedPrompt, unresolvedAttempts, unresolvedPrompt } from "@/lib/dm/follow-through";
+import { itemToolCalled, lossToolCalled, ungrantedFinds, ungrantedPrompt, unrecordedLosses, unrecordedPrompt, unresolvedAttempts, unresolvedPrompt } from "@/lib/dm/follow-through";
 import { handleCompleteBeat } from "@/lib/dm/arc";
 import { tickWaypointsFromCalls } from "@/lib/dm/waypoint-tick";
 import { enforceEngineBoundary } from "@/lib/dm/narration-guard";
+import { announceAdventureOver, missingChoices } from "@/lib/dm/next-steps";
 import {
   buildDmMessages,
   type DmGameState,
@@ -982,6 +984,8 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
   // outcome left open, and finds the narration hands over that no tool gave.
   let unresolvedNudged = false;
   let gainNudged = false;
+  // And one at a thing of theirs the narration takes away that no tool did.
+  let lossNudged = false;
   // What the current call streamed to the draft, and how many narration
   // parts the turn held before it. Settled once the call's text is kept or
   // withheld for good: before the next call (a correction sends the model
@@ -1140,6 +1144,10 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
             followThroughRoom &&
             !gainNudged &&
             !itemToolCalled([...calledToolNames(turn.conversation), ...structuredCalls.map((toolCall) => toolCall.name)]),
+          loss:
+            followThroughRoom &&
+            !lossNudged &&
+            !lossToolCalled([...calledToolNames(turn.conversation), ...structuredCalls.map((toolCall) => toolCall.name)]),
         })
       : null;
     const claims = read?.claims ?? [];
@@ -1649,6 +1657,11 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
         ...calledToolNames(turn.conversation),
         ...toolCalls.map((toolCall) => toolCall.name),
       ]);
+      const losses = unrecordedLosses(
+        claims,
+        [...calledToolNames(turn.conversation), ...toolCalls.map((toolCall) => toolCall.name)],
+        carriedNow(campaignId),
+      );
       const followThrough =
         !finalCall &&
         turn.callIndex < MAX_MODEL_CALLS - 1 &&
@@ -1658,13 +1671,17 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
             ? "unresolved"
             : !gainNudged && finds.length
               ? "gain"
-              : null
+              : !lossNudged && losses.length
+                ? "loss"
+                : null
           : null;
       if (followThrough) {
         if (followThrough === "unresolved") {
           unresolvedNudged = true;
-        } else {
+        } else if (followThrough === "gain") {
           gainNudged = true;
+        } else {
+          lossNudged = true;
         }
         turn.narrationParts.pop();
         turn.conversation.push({
@@ -1676,7 +1693,11 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
         turn.conversation.push({
           role: "user",
           content:
-            followThrough === "unresolved" ? unresolvedPrompt(openAttempts, nameOf) : ungrantedPrompt(finds, nameOf),
+            followThrough === "unresolved"
+              ? unresolvedPrompt(openAttempts, nameOf)
+              : followThrough === "gain"
+                ? ungrantedPrompt(finds, nameOf)
+                : unrecordedPrompt(losses, nameOf),
         });
         saveDmTurn(turn);
         continue;
@@ -1725,13 +1746,23 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // A pc_attack or roll for a physical-dice player parks instead: its
     // result arrives when the turn resumes with the adjudicated roll.
     const inputInFight = !spotlightSet && fightOwnsFloor(campaignId);
+    // A lone pc_attack finishes the Attack action (src/lib/dm/full-attack.ts).
+    // A model that sent each swing itself is left to it, and so are a
+    // player's own dice, which are rolled one at a time.
+    const loneAttack = toolCalls.filter((entry) => entry.name === "pc_attack").length === 1;
+    const finishAttack = (call: { name: string; rawArguments: string }, first: Record<string, unknown>) =>
+      call.name === "pc_attack" && loneAttack && !first[PARKED]
+        ? finishAttackAction(campaignId, call.rawArguments, first, (rawArguments) =>
+            handlePcAttack(campaign, turn, strictBooleanArgs(rawArguments), sheets, sheetsById, context.realDiceUserIds, null),
+          )
+        : first;
     let parkedAny = false;
     for (const toolCall of toolCalls) {
       const holder = turnHolder(campaignId);
       const outcome =
         ranAbove(toolCall, inputInFight, false) ??
         (offersTool(catalogue, toolCall.name)
-          ? await resolveModelCall(context, turn, toolCall)
+          ? finishAttack(toolCall, await resolveModelCall(context, turn, toolCall))
           : { error: `The engine has no action called "${toolCall.name}".` });
       // A combatant who left the fight during the call takes no turn with them.
       settleTurn(context.campaign, holder);
@@ -1786,6 +1817,13 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // reserve for it (outside MAX_MODEL_CALLS) on a rewrite when they
     // disagree. Its reads also say who speaks the narration's lines.
     spoken = await enforceEngineBoundary(campaign, turn, sheets, partReads, turnStableTools(campaign));
+    // A scene that stops with nothing to go on gets two or three choices
+    // (src/lib/dm/next-steps.ts).
+    const choices = turn.playerWhisperIds.length ? null : await missingChoices(campaignId, turn.narrationParts.join("\n\n"), turn);
+    if (choices) {
+      const last = turn.narrationParts.length - 1;
+      turn.narrationParts[last] = `${turn.narrationParts[last]}\n\n${choices}`;
+    }
   }
   finalize(context, turn, failed, spoken);
   if (!failed) {
@@ -1899,6 +1937,14 @@ function calledToolNames(conversation: DmTurn["conversation"]): string[] {
 
 // The card behind the action this turn answers: the last player message,
 // when it came from the Hand as an attack or a cast.
+// The names of everything the party holds, on its sheets and in its pack.
+function carriedNow(campaignId: string): string[] {
+  return [
+    ...listSheets(campaignId).flatMap((sheet) => sheet.equipment.map((row) => row.name)),
+    ...getParty(campaignId).inventory.map((item) => item.name),
+  ];
+}
+
 function cardPlayed(
   context: TurnContext,
 ): { intent: MessageIntent; characterId: string | null; name: string } | null {
@@ -2578,6 +2624,8 @@ function finalize(context: TurnContext, turn: DmTurn, failed: string, spoken: re
   });
   publishWithSeq(campaignId, claimed === null ? seq : allocateSeq(campaignId), "message_added", { message });
   setDmStatus(campaignId, "idle");
+
+  announceAdventureOver(context.campaign);
 
   // Combat bookkeeping: if the current PC's turn was adjudicated, hand the
   // initiative pointer to the next living PC now, after the narration

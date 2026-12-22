@@ -23,6 +23,7 @@ export const CLAIM_KINDS = [
   "roll_ask",
   "unresolved",
   "gain",
+  "loss",
   "aside",
   "speaker",
 ] as const;
@@ -57,6 +58,7 @@ export type NarrationClaim =
   // a find the party makes together.
   | { kind: "unresolved"; character: string; quote: string }
   | { kind: "gain"; character: string; item: string; quote: string }
+  | { kind: "loss"; character: string; item: string; quote: string }
   | { kind: "aside"; quote: string }
   | { kind: "speaker"; line: string; speaker: Speaker };
 
@@ -95,6 +97,8 @@ export type ReaderGate = {
   // unspent): an attempt left open, a find no tool handed over.
   unresolved?: boolean;
   gain?: boolean;
+  // The same for a thing of theirs that leaves them.
+  loss?: boolean;
 };
 
 // One read of a passage: the kinds it was asked and the claims that
@@ -127,6 +131,9 @@ export function claimKindsFor(gate: ReaderGate): ClaimKind[] {
   if (gate.gain && gate.party) {
     kinds.push("gain");
   }
+  if (gate.loss && gate.party) {
+    kinds.push("loss");
+  }
   if (gate.aside) {
     kinds.push("aside");
   }
@@ -157,6 +164,8 @@ const KIND_LINES: Record<ClaimKind, string> = {
     '{"kind":"unresolved","character":PARTY_REF,"quote":Q}: a party character is doing something whose success is uncertain (disarming a trap, picking a lock, searching a room or a body, forcing a door, a climb) and the passage stops before saying whether it worked: it ends with the attempt under way, or says outright that the outcome is still open ("whether it is disarmed remains unresolved"). A search told as being made ("Swift searches the chamber, examining the orrery and the space around it") with no word of what it turned up, or that nothing turned up, is one, even when the passage goes on to describe the room or its exits. Never when the passage tells how it went, asks for a roll (that is roll_ask), only offers the attempt as a choice ("you could try the lock"), or is a conversation still going on, where the players speak next.',
   gain:
     '{"kind":"gain","character":PARTY_REF|"party","item":"what they get","quote":Q}: a party character, or the party ("party"), now finds, takes, is handed or pockets an item or coins, so it is theirs: found in a search counts ("finds six spell scrolls", "you pocket 40 gold"). One claim per item or sum the passage names; several of one thing are one claim ("two scrolls of Revivify"). Never for: something only seen or described lying there that nobody takes and the passage does not say they found; an item for sale or on offer; what someone already carried.',
+  loss:
+    '{"kind":"loss","character":PARTY_REF|"party","item":"what they part with","quote":Q}: a thing a party character, or the party ("party"), was carrying now leaves them for good in this passage: planted, handed over, given away, dropped and left, stolen or destroyed ("Swift slides the briefcase under the mattress and leaves", "you hand the guard the letter"). Never for: something only shown, offered or put down for a moment; an arrow shot, a weapon thrown in a fight, or food, a potion or a scroll used up; coins paid; something passed from one party character to another; something that was never theirs.',
   // Narrow on purpose: a sentence it names is cut from the narration, so
   // everything that only sounds like an aside is listed as not one.
   aside:
@@ -256,6 +265,12 @@ const claimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unresolved"), character: z.string().min(1).max(120), quote: quoteField }),
   z.object({
     kind: z.literal("gain"),
+    character: z.string().min(1).max(120),
+    item: z.string().trim().min(1).max(120),
+    quote: quoteField,
+  }),
+  z.object({
+    kind: z.literal("loss"),
     character: z.string().min(1).max(120),
     item: z.string().trim().min(1).max(120),
     quote: quoteField,
@@ -398,6 +413,7 @@ export function checkClaims(raw: readonly unknown[], context: ClaimContext): Nar
         }
         break;
       case "gain":
+      case "loss":
         if (claim.character === "party" || context.party.has(claim.character)) {
           kept.push(claim);
         }

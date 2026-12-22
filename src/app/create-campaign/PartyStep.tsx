@@ -29,6 +29,7 @@ import {
   type StartingWealthSetting,
 } from "@/lib/schemas/game-settings-options";
 import { FieldLabel, ToggleCard } from "@/app/create-campaign/fields";
+import { HeroPicker } from "@/app/create-campaign/HeroPicker";
 import type { StepProps } from "@/app/create-campaign/draft";
 
 const DIFFICULTY_INFO = `Difficulty is guidance to the Dungeon Master, not a damage multiplier: every rule underneath stays 5e. It steers how hard encounters are built and how often a bad roll is allowed to really cost you.\n\n${CAMPAIGN_DIFFICULTIES.map(
@@ -47,6 +48,7 @@ export function PartyStep({ draft, patch, gates }: StepProps) {
   const serverRerollBelow = useServerRerollBelow();
   return (
     <div className="space-y-4 text-sm">
+      <HeroPicker draft={draft} patch={patch} />
       <div className={cn("grid gap-3", solo ? "grid-cols-2" : "grid-cols-3")}>
         {!solo ? (
           <div className="block">

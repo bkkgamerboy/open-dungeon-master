@@ -32,6 +32,7 @@ import {
   describeInstant,
   longRestAllowed,
   restMinutes,
+  MINUTES_PER_DAY,
 } from "@/lib/dm/calendar";
 import type { CharacterSheet, FullPatchSheetInput } from "@/lib/schemas/sheet";
 import { authoredRestTempHp } from "@/lib/dm/authored-turns";
@@ -213,6 +214,23 @@ export function handleTakeRest(
         resting.push(sheet.id);
       }
     }
+  }
+
+  // Nobody would gain a thing, and only because the last night is too close:
+  // said before the hours are spent, not after (three nights in a row once
+  // healed nobody, and the table never learned why).
+  const waits = sheets
+    .map((stale) => getSheetById(stale.id))
+    .filter((sheet) => sheet && !sheet.deathSaves?.dead && sheet.currentHp > 0)
+    .map((sheet) => starts.longRests?.[sheet!.id])
+    .filter((ended): ended is number => ended !== undefined);
+  if (args.kind === "long" && !resting.length && waits.length && getDmTurn(turnId)?.actor === "ai") {
+    const minutes = Math.max(1, Math.min(...waits) + MINUTES_PER_DAY - endsAt);
+    const wait = describeDuration(minutes);
+    return {
+      error: `Nobody would gain from a long rest yet: each character gains from one in 24 hours, and the last ended too recently. No time has passed. Tell the players so, and that a long rest will work once another ${wait} of the day has gone by. If they choose to wait, pass that time with pass_time and then call take_rest.`,
+      waitMinutes: minutes,
+    };
   }
 
   // A rest takes in-world time, and how much depends on the variant: eight

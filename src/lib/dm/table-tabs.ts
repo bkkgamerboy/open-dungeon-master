@@ -43,6 +43,10 @@ export type TableTabInput = {
   // story authority, because a lead at a human-DM table keeps these while
   // the DM keeps the story, and the tab exists for both halves.
   isLead: boolean;
+  // Leaves out Lead, Notes and Context, which a solo table never opens
+  // (build 45). A switch under Setup brings them back (extra-tabs.ts); the
+  // person running the monsters always has them.
+  tidy?: boolean;
 };
 
 // The DM console first, then the lead's desk, then the tabs everyone shares.
@@ -56,12 +60,14 @@ export function visiblePanelTabs({
   secretStory,
   adjudicates,
   isLead,
+  tidy = false,
 }: TableTabInput): TableTabId[] {
+  const extras = !tidy || adjudicates;
   const tabs: TableTabId[] = [];
   if (adjudicates) {
     tabs.push("dm");
   }
-  if (isLead) {
+  if (isLead && extras) {
     tabs.push("lead");
   }
   tabs.push("party");
@@ -71,8 +77,12 @@ export function visiblePanelTabs({
   if (mapsEnabled) {
     tabs.push("map");
   }
-  tabs.push("story", "notes", "chat");
-  if (hasSettings && secretStory) {
+  tabs.push("story");
+  if (extras) {
+    tabs.push("notes");
+  }
+  tabs.push("chat");
+  if (hasSettings && secretStory && extras) {
     tabs.push("context");
   }
   if (hasSettings) {

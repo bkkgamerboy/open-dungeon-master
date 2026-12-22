@@ -568,6 +568,9 @@ test("every other form requires what its handler requires", () => {
 // either a field on the form or named below with the reason a person does not
 // need it.
 const OMITTED_ON_PURPOSE = {
+  // Only the AI DM's call makes the whole Attack action; a person's console
+  // swings once a press already (src/lib/dm/full-attack.ts).
+  pc_attack: ["onlyOne"],
   // The console asks for one modifier as three flat fields (FOLDED_BY_THE_FACADE).
   set_effect: ["modifiers"],
   // update_sheet's form names one field and its value; the fold turns it into

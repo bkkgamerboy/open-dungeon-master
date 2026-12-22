@@ -1,5 +1,6 @@
 "use client";
 
+import { SpellInfoButton } from "@/app/campaigns/[campaignId]/HandSpellInfo";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
 import { memo, useMemo } from "react";
 import type { CSSProperties } from "react";
@@ -101,6 +102,7 @@ function HandCardFaceInner({
   conditions,
   waiting = false,
   onPick,
+  onInfo,
 }: {
   card: HandCard;
   index: number;
@@ -120,6 +122,8 @@ function HandCardFaceInner({
   // the hand's header, not a tooltip on every card, says whose turn it is.
   waiting?: boolean;
   onPick: (card: HandCard) => void;
+  // A spell with text to read: opens it, and plays nothing.
+  onInfo?: (card: HandCard) => void;
 }) {
   const rows = useMemo(() => previewRows(card, aim, conditions), [card, aim, conditions]);
   const aimName = aim && card.target === "enemy" && aim.kind === "enemy" ? aim.name : "";
@@ -201,6 +205,7 @@ function HandCardFaceInner({
           ) : null}
         </RadixTooltip.Root>
       </RadixTooltip.Provider>
+      {onInfo ? <SpellInfoButton name={card.name} onOpen={() => onInfo(card)} className="hand-info" /> : null}
       {card.disabled && !waiting ? null : (
         <span className="hand-preview" aria-hidden="true">
           <span className="hand-preview-head">

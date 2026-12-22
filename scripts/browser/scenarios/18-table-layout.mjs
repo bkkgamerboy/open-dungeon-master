@@ -50,6 +50,7 @@ async function drag(page, from, dx, dy, steps = 8) {
 export default {
   name: "table-layout",
   viewports: ["desktop", "laptop", "phone"],
+  device: { "odm:extra-tabs": "1" },
   async run(t) {
     const { page, root, ids, viewport } = t;
     const layoutCalls = [];

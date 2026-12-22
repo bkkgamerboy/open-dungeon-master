@@ -20,6 +20,8 @@ import {
 import { presetTheme } from "@/app/create-campaign/portals";
 import { PremiseStep } from "@/app/create-campaign/PremiseStep";
 import { WorldStep } from "@/app/create-campaign/WorldStep";
+import { appNotice } from "@/components/ui/ConfirmDialog";
+import { seatHeroes } from "@/app/create-campaign/HeroPicker";
 import { PartyStep } from "@/app/create-campaign/PartyStep";
 import { FeelStep } from "@/app/create-campaign/FeelStep";
 import { AdvancedStep } from "@/app/create-campaign/AdvancedStep";
@@ -223,6 +225,7 @@ export function CreateCampaignDialog({
       houseRules,
       loreDrafts,
       contentImport,
+      heroes,
     } = draft;
     setBusy(true);
     setError("");
@@ -312,6 +315,10 @@ export function CreateCampaignDialog({
       // typed in this dialog: choosing a prepared workshop is the more
       // deliberate of the two, and the picker says which it will do.
       await submitContentImport(data.campaign.id, contentImport);
+      const refused = await seatHeroes(data.campaign.id, heroes);
+      if (refused.length) {
+        await appNotice(`${refused.join(" ")} You can add them at the table.`, "Not everyone could join");
+      }
       onCreated(data.campaign.id);
     } catch {
       setError("Could not reach the server.");

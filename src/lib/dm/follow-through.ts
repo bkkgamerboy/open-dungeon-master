@@ -69,3 +69,48 @@ export function ungrantedPrompt(finds: readonly Gain[], nameOf: (id: string) => 
   const items = [...new Set(finds.map((find) => `${find.item} (${find.character === "party" ? "the party" : nameOf(find.character)})`))].join("; ");
   return `[System] Your narration hands the party things no tool gave them: ${items}. Told but not granted, they are on no sheet and in no pack, so the narration was not shown to the table. Call grant_item now for every item found, with the character who found or took it (qty for several of one thing), modify_gold for coin, and party_stash only to stow something in the shared pack. Then narrate the moment again from the results, naming every find.`;
 }
+
+// ---- what leaves the party ----
+
+// Swift "slips the briefcase under the cabin's mattress" and it was still in
+// his pack: the client who had paid for it to be planted would not pay up
+// (Gambler's Cove, Dec 2026). The same check as a find, the other way.
+type Loss = Extract<NarrationClaim, { kind: "loss" }>;
+
+const LOSS_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "remove_item",
+  "use_item",
+  "sell_item",
+  "trade",
+  "modify_gold",
+  "party_stash",
+  "party_storage",
+  "grant_item",
+]);
+
+export function lossToolCalled(calledTools: readonly string[]): boolean {
+  return calledTools.some((name) => LOSS_TOOL_NAMES.has(name));
+}
+
+const wordsOf = (name: string): string[] => name.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+
+// The things the narration takes from the party that no tool did. Only what
+// they really hold counts: a prop the scene lent them is on no sheet.
+export function unrecordedLosses(claims: readonly NarrationClaim[], calledTools: readonly string[], carried: readonly string[]): Loss[] {
+  if (lossToolCalled(calledTools)) {
+    return [];
+  }
+  const held = carried.map(wordsOf);
+  return claims.filter((claim): claim is Loss => {
+    if (claim.kind !== "loss") {
+      return false;
+    }
+    const said = wordsOf(claim.item);
+    return said.length > 0 && held.some((words) => words.some((word) => said.includes(word)));
+  });
+}
+
+export function unrecordedPrompt(losses: readonly Loss[], nameOf: (id: string) => string): string {
+  const items = [...new Set(losses.map((loss) => `${loss.item} (${loss.character === "party" ? "the party" : nameOf(loss.character)})`))].join("; ");
+  return `[System] Your narration has the party part with things no tool took from them: ${items}. They are still on the sheet or in the pack, so the narration was not shown to the table. Call remove_item now for each one that has left them (planted, handed over, dropped, stolen, destroyed), with the character who held it, or party_stash when it came out of the shared pack. If it met a quest objective, call tick_objective in the same reply. If it has not really left them, tell the moment so that is clear. Then narrate the moment again from the results.`;
+}

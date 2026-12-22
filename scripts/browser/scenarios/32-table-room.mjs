@@ -22,6 +22,10 @@ export default {
       await sleep(800);
     }
     const hand = page.locator(`${root}section.hand`).locator("visible=true").first();
+    // Each fight starts with the hand put away (build 45).
+    const show = page.locator(`${root}section.hand`).locator("visible=true").first().getByRole("button", { name: "Show your hand" });
+    await eventually(() => show.count(), { timeoutMs: 30_000, label: "the arrow that opens the hand" });
+    await t.tap(show);
     await eventually(() => hand.locator(".hand-card").count(), { timeoutMs: 30_000, label: "the Hand's cards" });
 
     // The board keeps its own round line; the banner was in the desk.

@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import type { HandAttackOption, HandAttackOptionId, HandCard } from "@/lib/battlemap/hand";
 import type { HandAim, PreviewRow } from "@/lib/battlemap/hand-play";
 import { describePick, hasPick, pickHint, type AreaPick } from "@/lib/battlemap/hand-area";
+import { SpellInfoButton } from "@/app/campaigns/[campaignId]/HandSpellInfo";
 import { HandPreviewRows, typeLabel, typeTone } from "@/app/campaigns/[campaignId]/HandCardFace";
 
 // What a target chip shows beside the name: a health word for an enemy, hit
@@ -88,6 +89,7 @@ export function HandAimBar({
   areaPick = {},
   onClearArea,
   onRefused,
+  onInfo,
   blocked,
   onBack,
   onEdit,
@@ -117,6 +119,8 @@ export function HandAimBar({
   onClearArea?: () => void;
   // A refused option was pressed: the Hand says the engine's sentence.
   onRefused?: (reason: string) => void;
+  // The raised spell's full text, when there is any to read.
+  onInfo?: () => void;
   // Why the send is held (muted, the floor is locked); null when it is open.
   blocked: string | null;
   onBack: () => void;
@@ -153,6 +157,7 @@ export function HandAimBar({
           {typeLabel(card.type)}
         </span>
         <span className="min-w-0 truncate font-display text-sm font-semibold text-amber-100">{card.name}</span>
+        {onInfo ? <SpellInfoButton name={card.name} onOpen={onInfo} className="shrink-0" /> : null}
         <span className="ml-auto min-w-0 truncate text-xs text-stone-400">{hint}</span>
       </div>
 

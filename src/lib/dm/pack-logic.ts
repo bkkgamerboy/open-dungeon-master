@@ -12,9 +12,9 @@ import type { PartyItem } from "@/lib/dm/party-logic";
 // the animal waits (a dungeon's mouth, a stable) the pack waits too: what
 // the party wants inside has to come off the mule first.
 //
-// Storage is the other half: a box rented in a town, one per place, used
-// only while the party stands there and visible from anywhere, so the hoard
-// left in Lanternhill is still on the table's mind three towns later.
+// Storage is the other half: the party vault (build 45), open from anywhere
+// outside a fight. Before it, a box was rented in a town and used only there;
+// those boxes empty into the vault.
 //
 // Pure by design: types only from party-logic, so the client can render the
 // pack and the tests can load this without a database.
@@ -276,6 +276,13 @@ export function packRoomProblem(current: PartyItem[], addLb: number, reach: Pack
 }
 
 // ---- storage ----
+
+// The party vault: a box in no town, open from anywhere outside a fight,
+// weighing nothing, and the same one in every campaign its owner plays
+// (src/lib/db/party-vault.ts keeps it).
+export const VAULT_PLACE: PlaceRef = { id: "party-vault", name: "Party vault" };
+export const isVault = (box: Pick<StorageBox, "place">): boolean => box.place.id === VAULT_PLACE.id;
+export const boxLabel = (box: Pick<StorageBox, "place">): string => (isVault(box) ? "party vault" : `${box.place.name} storage box`);
 
 export function boxAt(storage: StorageBox[], placeId: string): StorageBox | null {
   return storage.find((box) => box.place.id === placeId) ?? null;

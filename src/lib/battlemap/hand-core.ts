@@ -209,6 +209,8 @@ export type SpellFact = {
   desc: string;
   higherLevel: string;
   concentration: boolean;
+  duration?: string;
+  components?: string;
   // A table's workshop spell: its own block (which the cast tools read before
   // any published row), the published spell it runs as (its area, its
   // melee touch), and its casting facts (its material and price), so its

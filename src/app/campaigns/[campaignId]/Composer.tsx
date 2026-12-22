@@ -20,7 +20,6 @@ import {
   DirectorPresets,
 } from "@/app/campaigns/[campaignId]/DirectorPanel";
 import { PendingRollCard } from "@/app/campaigns/[campaignId]/PendingRollCard";
-import { PushToTalk } from "@/app/campaigns/[campaignId]/PushToTalk";
 import { StoryNudge } from "@/app/campaigns/[campaignId]/StoryNudge";
 import { SpeakerPicker } from "@/app/campaigns/[campaignId]/SpeakerPicker";
 import type { CastMember } from "@/lib/dm/cast";
@@ -344,8 +343,8 @@ function ComposerInner({
               </button>
             </Tooltip>
           ) : null}
-          {/* Direct, the lead's story direction: one icon beside the
-              microphone, on while the next send is a direction. Wherever
+          {/* Direct, the lead's story direction: one icon beside
+              Send, on while the next send is a direction. Wherever
               the phone bar shows, its Direct cell stands in for this one
               and the box keeps the width (build 28, world.css). */}
           {steersStory && !isDm ? (
@@ -367,13 +366,6 @@ function ComposerInner({
               </button>
             </Tooltip>
           ) : null}
-          <PushToTalk
-            disabled={inputBlocked}
-            composerRef={composerRef}
-            onTranscript={(text) =>
-              setInput((current) => (current ? `${current} ${text}` : text))
-            }
-          />
           <button
             type="submit"
             disabled={sending || !input.trim() || inputBlocked || tooLong}

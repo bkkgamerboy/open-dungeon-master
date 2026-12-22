@@ -2,6 +2,7 @@
 // 5.2): what a prepared spell or a limited-use feature costs, rolls and
 // spends, read from the same tables the cast and use_resource tools read.
 import type { CharacterSheet } from "@/lib/schemas/sheet";
+import { arcanumLevel } from "@/lib/dm/cast-slot-choice";
 import { bonusCastOf, casterStateProblem, componentProblem, focusProblem, materialPlan, slotPlan, turnCharge } from "@/lib/dm/cast-rules";
 import { computeSheetDerived, spellAttackFor, spellSaveDcFor } from "@/lib/srd";
 import { resourceDef, resourceLevel, type ResourceDef } from "@/lib/srd/class-resources";
@@ -16,7 +17,7 @@ import { baseHealingDice, scaledSpellDice } from "@/lib/srd/spell-scaling";
 import { mechSpellDamage } from "@/lib/srd/spell-dice";
 import { bakedSpellMech } from "@/lib/content/baked-spells";
 import { allSpellNames } from "@/lib/srd/spell-lists";
-import { areaFor } from "@/lib/battlemap/hand-area";
+import { areaFor, burstFor } from "@/lib/battlemap/hand-area";
 import {
   SAVE_LABEL,
   addFlat,
@@ -267,7 +268,7 @@ function spellCard(sheet: CharacterSheet, turn: HandTurn, riders: CombatRiders, 
     dice,
     roll,
     rules: notes.slice(0, 2).join(" "),
-    resource: fact.level === 0 ? "Cantrip" : slot ? slotLine(slot) : `Level ${fact.level} · no slots`,
+    resource: fact.level === 0 ? "Cantrip" : slot ? slotLine(slot) : arcanumLevel(sheet, facts, undefined) ? "Mystic Arcanum · once a day" : `Level ${fact.level} · no slots`,
     condition: mech.condition?.name ?? (fact.concentration ? "Concentration" : ""),
     icon: { kind: "spell", key: name, family: fact.school ? `spell-${fact.school.toLowerCase()}` : null },
     target,
@@ -293,7 +294,7 @@ function spellCard(sheet: CharacterSheet, turn: HandTurn, riders: CombatRiders, 
   const choice = cost === "reaction" ? undefined : spellChoice(mech);
   if (choice) card.choice = choice;
   // Web, Moonbeam, a wall: the square it is laid on is picked on the board.
-  const area = cost === "reaction" ? null : areaFor({ spell: name, runsAs: fact.runsAs }, slot?.level ?? (fact.level || null));
+  const area = cost === "reaction" ? null : areaFor({ spell: name, runsAs: fact.runsAs }, slot?.level ?? (fact.level || null)) ?? (mech.resolution === "save" && !mech.targets && !mech.riders?.clusterFeet ? burstFor(name, fact) : null);
   if (area) card.area = area;
   return gated(
     card,

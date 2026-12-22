@@ -254,6 +254,7 @@ export async function readReply(
     // out, neither is asked.
     unresolved?: boolean;
     gain?: boolean;
+    loss?: boolean;
   },
 ): Promise<PartRead> {
   const outcomes = guardOutcomes(turn.conversation, liveStateFor(campaign.id));
@@ -266,6 +267,7 @@ export async function readReply(
     aside: true,
     unresolved: state.unresolved ?? false,
     gain: state.gain ?? false,
+    loss: state.loss ?? false,
   });
   return {
     kinds,

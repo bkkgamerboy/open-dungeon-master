@@ -1,3 +1,4 @@
+import { handleAoeDamage, instantAreaCall } from "@/lib/dm/aoe-damage";
 import type { SystemGlyph } from "@/lib/system-glyphs";
 import { holdsOn } from "@/lib/dm/vitals-logic";
 import { fieldedSheets } from "@/lib/dm/roster";
@@ -111,6 +112,8 @@ import { turnStartEffects } from "@/lib/dm/turn-start-effects";
 import { damageEnemyTool, endEncounterTool, endTurnTool, enemyAttackTool, startEncounterTool, type ToolDef } from "@/lib/dm/encounter-tool-defs";
 import { RUN_PREPARED_ENCOUNTER, runPreparedEncounter } from "@/lib/dm/prepared-encounter-tool";
 import { rollDeathSave } from "@/lib/dm/death";
+import { enemyFlies, groundedProfile, heroAloft, targetProblem } from "@/lib/dm/enemy-targeting";
+import { enemyAttackProfile } from "@/lib/dm/enemy-profile";
 import { getBattleMapForEncounter, getTokenByRef, resetRoundBudgets, resetTurnBudgets } from "@/lib/db/battle-maps";
 import { tilesApart } from "@/lib/dm/board-reach";
 
@@ -1141,6 +1144,14 @@ export function applyEncounterCall(
       if (unasked) {
         return { result: { error: unasked } };
       }
+      // Fireball aimed at one creature is still a fireball: it goes to the
+      // area tool, which catches everyone in it.
+      const blast = instantAreaCall(campaign, rawArguments);
+      if (blast) {
+        const result = handleAoeDamage(campaign, turn, blast, sheets, sheetsById);
+        markResolvedFromArgs(turn, rawArguments, sheets, sheetsById, result);
+        return { result };
+      }
       // Improved Reaper's second target (src/lib/dm/authored-reaper.ts).
       const result = handleReaperCast(campaign, turn, rawArguments, sheets, sheetsById) ?? handleCastAtEnemy(campaign, turn, rawArguments, sheets, sheetsById);
       markResolvedFromArgs(turn, rawArguments, sheets, sheetsById, result);
@@ -1528,9 +1539,20 @@ export function autoActSkippedEnemies(
     }
     const map = getBattleMapForEncounter(encounter.id);
     const attackerToken = map ? getTokenByRef(map.id, enemy.id) : null;
+    // Whom the same rules leave it (enemy-targeting.ts): not one out of its
+    // reach overhead, not one it cannot see, not one already swarmed.
+    const reaches = enemyFlies(enemy) || !enemy.stats.attacks.length
+      ? () => true
+      : (sheet: CharacterSheet) =>
+          !heroAloft(encounter.id, sheet.id) ||
+          enemy.stats.attacks.some((attack) => {
+            const profile = groundedProfile(enemyAttackProfile(attack, enemy.stats.traits ?? []));
+            return profile.melee || profile.ranged;
+          });
+    const open = living.filter((sheet) => reaches(sheet) && !targetProblem(campaign, turn, live, enemy, getSheetById(sheet.id) ?? sheet, "attack"));
     const targetId = pickEnemyTarget(
       attackerToken ? { x: attackerToken.x, y: attackerToken.y } : null,
-      living.map((sheet) => {
+      (open.length ? open : living).map((sheet) => {
         const token = map ? getTokenByRef(map.id, sheet.id) : null;
         const conditions = (getSheetById(sheet.id) ?? sheet).conditions.map((entry) => entry.toLowerCase());
         return {

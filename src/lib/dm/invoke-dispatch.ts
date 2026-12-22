@@ -7,6 +7,8 @@ import { maybeProposeItemChange } from "@/lib/dm/proposal-intercept";
 import { maybeCloseChapter } from "@/lib/dm/chapter-close";
 import { enqueueDmJob } from "@/lib/dm/queue";
 import { handleCompleteBeat } from "@/lib/dm/arc";
+import { getActiveEncounter } from "@/lib/db/encounters";
+import { flyingHeroIds, liftTheFlying } from "@/lib/dm/enemy-targeting";
 import { handleCastBuff } from "@/lib/dm/cast-tools";
 import { handleCheckNotice, handleGroupCheck } from "@/lib/dm/check-tools";
 import { handleAddCompanion, handleDismissCompanion } from "@/lib/dm/companion-tools";
@@ -131,7 +133,15 @@ export async function dispatchAdjudication(
       );
     case "cast_buff": {
       const unasked = characterCallUnasked(campaign.id, turn, rawArguments, "characterId");
-      return unasked ? { error: unasked } : handleCastBuff(campaign, turn, rawArguments, sheets, sheetsById);
+      if (unasked) {
+        return { error: unasked };
+      }
+      // Fly cast in a fight takes its creature off the ground there and then.
+      const already = flyingHeroIds(campaign.id);
+      const cast = handleCastBuff(campaign, turn, rawArguments, sheets, sheetsById);
+      const fight = getActiveEncounter(campaign.id);
+      const aloft = fight ? liftTheFlying(campaign, fight.id, flyingHeroIds(campaign.id).filter((id) => !already.includes(id))) : [];
+      return aloft.length ? { ...cast, airborne: `${aloft.join(", ")} in the air: out of reach of enemies on the ground that have no long reach and no ranged attack.` } : cast;
     }
     case "take_rest":
       return handleTakeRest(campaign, turn.id, rawArguments, sheets, sheetsById);

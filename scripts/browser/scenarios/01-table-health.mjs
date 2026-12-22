@@ -12,6 +12,13 @@ export default {
     await t.open(`/campaigns/${ids.campaignId}`);
     await eventually(() => page.locator(`${root}.cine-stage`).count(), { label: "the table's stage" });
     // A fight is on and it is Tavi's turn, so the Hand deals cards.
+    if (t.viewport === "phone") {
+      await t.tap(page.locator(`${root}nav.cine-bottombar button`).filter({ hasText: /^table$/i }).first());
+    }
+    // Each fight starts with the hand put away (build 45).
+    const show = page.locator(`${root}section.hand`).locator("visible=true").first().getByRole("button", { name: "Show your hand" });
+    await eventually(() => show.count(), { timeoutMs: 30_000, label: "the arrow that opens the hand" });
+    await t.tap(show);
     await eventually(() => page.locator(`${root}.hand-card`).count(), { timeoutMs: 30_000, label: "the Hand's cards" });
     const cards = await page.locator(`${root}.hand-card`).count();
     check(cards >= 3, `the Hand shows ${cards} cards; a rogue on their turn has at least Attack, Dodge and Dash`);

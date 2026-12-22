@@ -148,9 +148,9 @@ export const PARTY_ADJUDICATIONS: CatalogEntry[] = [
   },
   {
     name: "party_storage",
-    label: "Storage box",
+    label: "Party vault",
     category: "party",
-    summary: "Rents a box in this town, or moves things in or out of the one here.",
+    summary: "Moves things in or out of the party vault, from anywhere outside a fight.",
     fields: [
       {
         name: "do",
@@ -158,15 +158,13 @@ export const PARTY_ADJUDICATIONS: CatalogEntry[] = [
         kind: "select",
         required: true,
         options: [
-          { value: "rent", label: "Rent a box here" },
           { value: "put", label: "Put an item in" },
           { value: "take", label: "Take an item out" },
           { value: "deposit", label: "Put money in" },
           { value: "withdraw", label: "Take money out" },
-          { value: "give_up", label: "Give up the empty box" },
         ],
       },
-      { name: "characterId", label: "Whose hands", kind: "text", help: "A character, 'pack' for the shared pack, or 'purse' for the common purse." },
+      { name: "characterId", label: "Whose hands", kind: "text", placeholder: "pack", help: "A character, 'pack' for the shared pack, or 'purse' for the common purse." },
       { name: "name", label: "Item", kind: "text" },
       { name: "qty", label: "How many", kind: "number", min: 1, max: 999 },
       { name: "coins", label: "Money", kind: "text", placeholder: "3 gp 4 sp" },

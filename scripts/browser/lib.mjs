@@ -135,7 +135,7 @@ export const VIEWPORTS = {
   phone: { width: 412, height: 892, touch: true },
 };
 
-export async function newContext(browser, viewport, { app, toursSeen = true }) {
+export async function newContext(browser, viewport, { app, toursSeen = true, device = null }) {
   const size = VIEWPORTS[viewport];
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
@@ -144,6 +144,17 @@ export async function newContext(browser, viewport, { app, toursSeen = true }) {
     isMobile: size.touch && app,
     reducedMotion: "no-preference",
   });
+  // Settings this device already chose, for a scenario about what they show:
+  // since build 45 the hand starts put away and the Lead, Notes and Context
+  // tabs are off until somebody asks for them. Only the first load writes
+  // them, so what a scenario changes on screen survives its own reload.
+  if (device) {
+    await context.addInitScript((settings) => {
+      for (const [key, value] of Object.entries(settings)) {
+        if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
+      }
+    }, device);
+  }
   // The first-visit tours open a moment after their page does, over
   // whatever a scenario is about to press. On a slow load (the app's screens
   // on a busy machine) the tour came after settle()'s Escapes and took the

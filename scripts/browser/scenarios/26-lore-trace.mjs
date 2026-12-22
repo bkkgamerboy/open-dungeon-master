@@ -8,6 +8,7 @@ import { check, eventually } from "../lib.mjs";
 export default {
   name: "lore-trace",
   viewports: ["desktop", "phone"],
+  device: { "odm:extra-tabs": "1" },
   async run(t) {
     const { page, root, ids, api, base } = t;
     const answer = await (await api.get(`${base}/api/campaigns/${ids.quietId}/context-trace`)).json();

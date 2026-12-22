@@ -82,12 +82,12 @@ export const partyTools: ToolDef[] = [
     function: {
       name: "party_storage",
       description:
-        "The party's storage boxes, rented in towns (see 'Storage boxes' in the party block). A box is used only while the party stands in its town, and holds things safe until they return. rent: open a box where the party stands (a bank, a warehouse, a temple's strongroom). put/take: an item between the box here and a character (characterId) or the shared pack (characterId 'pack'). deposit/withdraw: money between the box here and a character, or the common purse ('purse'). give_up: close the empty box here. Players usually do this themselves from the Party tab; use it when the story does it for them.",
+        "The party vault: safe storage that opens from anywhere outside a fight, weighs nothing and stays with the party from one campaign to the next. Never tell the players to travel somewhere to reach it. put/take: an item between the vault and a character (characterId) or the shared pack (characterId 'pack'). deposit/withdraw: money between the vault and a character, or the common purse ('purse'). Players usually do this themselves from the Party tab; use it when the story does it for them.",
       parameters: {
         type: "object",
         additionalProperties: false,
         properties: {
-          do: { type: "string", enum: ["rent", "put", "take", "deposit", "withdraw", "give_up"] },
+          do: { type: "string", enum: ["put", "take", "deposit", "withdraw"] },
           characterId: { type: "string", description: "Exact characterId from GAME STATE, 'pack' for the shared pack, or 'purse' for the common purse." },
           name: { type: "string", description: "Item name, for put and take." },
           qty: { type: "integer", minimum: 1, maximum: 999 },

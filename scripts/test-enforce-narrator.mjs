@@ -679,7 +679,7 @@ await test("The narration guard's rewrite has one reserved call outside the turn
   world.clearDice();
   world.dice(2, ...Array(checkRounds).fill(10));
   model.script([
-    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
+    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword", onlyOne: true })] }),
     ...Array.from({ length: checkRounds }, () => reply({ calls: [check()] })),
     reply({ text: "Kara's blade bites into the goblin." }),
     reply({ text: rewrite }),
@@ -700,7 +700,7 @@ await test("Every call tells the server whether to reason: the tool decisions do
   world.clearDice();
   world.dice(2, ...Array(checkRounds).fill(10));
   model.script([
-    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
+    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword", onlyOne: true })] }),
     ...Array.from({ length: checkRounds }, () => reply({ calls: [check()] })),
     reply({ text: "Kara's blade bites into the goblin." }),
     reply({ text: "Kara's blade whistles past the goblin, and the creature snarls as it circles back toward her with its club raised, looking for an opening." }),
@@ -727,7 +727,7 @@ await test("Prose read before the turn's attack resolved is read again by the gu
   model.script([
     // Read at once, when no attack had resolved: nobody asked it about hits.
     reply({ text: "Kara's blade bites into the goblin.", calls: [call("search_lore", { query: "goblin" })] }),
-    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
+    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword", onlyOne: true })] }),
     reply({ text: "The goblin snarls." }),
     reply({ text: rewrite }),
   ]);
@@ -828,7 +828,7 @@ await test("When a card's attack gets no pc_attack call, the turn sends one corr
   world.dice(15, 4);
   model.script([
     reply({ text: "Kara lunges at the goblin." }),
-    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword" })] }),
+    reply({ calls: [call("pc_attack", { characterId: kara.id, targetEnemyId: enemy.id, weapon: "Longsword", onlyOne: true })] }),
     reply({ text: "The blade bites." }),
   ]);
   await model.turn(world, "I attack Goblin 1 with my Longsword.", kara.id, world.owner.id, {

@@ -4,6 +4,7 @@
 // Split from pc-attack.ts, which has already refused or paid for everything
 // this rolls; nothing here refuses the attack.
 
+import { swoopToStrike } from "@/lib/dm/enemy-targeting";
 import type { Campaign } from "@/lib/db/campaigns";
 import type { TurnBudget } from "@/lib/dm/action-budget";
 import { publishEncounter } from "@/lib/dm/enemy-damage";
@@ -168,6 +169,13 @@ export function rollPcAttack(plan: AttackPlan, strike: Strike): Record<string, u
     context.notes.push(...paid.notes);
     if (onHitSpends.maneuver && !paid.suffix.includes(onHitSpends.maneuver.die)) {
       maneuver = null;
+    }
+  }
+  // A flyer who strikes the ground comes down to do it (enemy-targeting.ts).
+  if (!profile.ranged && !plan.atRange && plan.kind !== "spell") {
+    const swoop = swoopToStrike(campaign, encounter.id, sheet.id, enemy.id, profile.reachTiles);
+    if (swoop) {
+      context.notes.push(swoop);
     }
   }
   const base = {

@@ -31,6 +31,7 @@ import { handleSetCondition } from "@/lib/dm/set-condition";
 import { spellConditionMeta } from "@/lib/dm/spell-effects";
 import { sanctuaryRefusal } from "@/lib/dm/spell-defenses";
 import { applyPcDamage } from "@/lib/dm/pc-damage";
+import { targetProblem } from "@/lib/dm/enemy-targeting";
 import { sanctuaryWard } from "@/lib/dm/enemy-conditions";
 import type { CharacterSheet } from "@/lib/schemas/sheet";
 import { outOfReach } from "@/lib/dm/spell-planes";
@@ -186,6 +187,15 @@ export function handleCastAtPlayer(
   const away = args.casterEnemyId ? outOfReach(sheet) : null;
   if (away) {
     return { error: `${away} Nothing was spent.` };
+  }
+
+  // An enemy's spell is aimed by the same rules as its blows: not at the
+  // fallen, not at a hero it cannot see (src/lib/dm/enemy-targeting.ts).
+  const fight = args.casterEnemyId ? getActiveEncounter(campaign.id) : null;
+  const aiming = fight && args.casterEnemyId ? resolveEnemyRef(fight.id, args.casterEnemyId) : null;
+  const misplaced = fight && aiming ? targetProblem(campaign, turn, fight, aiming, sheet, "spell") : null;
+  if (misplaced) {
+    return { error: misplaced };
   }
 
   // An enemy caster acts through the enemy guard and its own block: its

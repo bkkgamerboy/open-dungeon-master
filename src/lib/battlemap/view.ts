@@ -13,7 +13,7 @@ import { getMounts } from "@/lib/db/mounts";
 import { effectiveMaxHp, effectiveSpeed, exhaustionSpeed } from "@/lib/dm/condition-logic";
 import { budgetApplies } from "@/lib/dm/action-budget";
 import { listSheets } from "@/lib/db/sheets";
-import { footprintForSize, footprintIndexes, type Footprint } from "@/lib/battlemap/footprint";
+import { footprintForSize, footprintIndexes, nearestFootprintTile, type Footprint } from "@/lib/battlemap/footprint";
 import { healthWord } from "@/lib/battlemap/health-words";
 import { orderEntryId } from "@/lib/db/encounters";
 import {
@@ -254,7 +254,8 @@ export function buildPlayerMapView(
           return false;
         }
         // Seen, or felt through the ground by tremorsense. The DM sees all.
-        return fullVision || (viewer ? perceivesToken(vision, viewer, token, visible) : false);
+        // A big creature shows as soon as the part of it nearest does.
+        return fullVision || (viewer ? perceivesToken(vision, viewer, { ...nearestFootprintTile(token, footprintForSize(enemy.stats.size), viewer), movement: token.movement }, visible) : false);
       }
       // Allies are always drawn: the party coordinates aloud at the table.
       // The DM's own NPCs and props are things standing in the room, so they

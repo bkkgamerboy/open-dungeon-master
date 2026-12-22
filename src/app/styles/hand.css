@@ -73,6 +73,17 @@
   to { opacity: 1; transform: rotate(var(--rot, 0deg)) translateY(var(--ty, 0px)) translateX(var(--spread, 0px)); }
 }
 
+/* The button that opens a spell's full text, on the card's lower corner. It is
+   a sibling of the card, not inside it: a button cannot hold a button. */
+.hand-info {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--card-h) - 74px);
+  left: calc(50% + var(--card-w) / 2 - 42px);
+}
+.hand-slot:has(> .hand-card[data-picked="true"]) > .hand-info,
+.hand-slot:has(> .hand-card[data-played="true"]) > .hand-info { display: none; }
+
 /* ---- a card ---- */
 
 .hand-card {
@@ -438,6 +449,7 @@
   .hand-slot:has(~ .hand-slot > .hand-card:is(:hover, :focus-visible)),
   .hand-slot:has(> .hand-card:is(:hover, :focus-visible)) ~ .hand-slot { --spread: 0px; }
   .hand-card { left: 0; margin-left: 0; border-radius: 12px; }
+  .hand-info { left: auto; right: 4px; top: 58px; }
   .hand-card.motion-card:is(:hover, :focus-visible),
   .hand-card.motion-card:active { --lift: 0px; --grow: 1; }
   .hand-card.motion-card:active { --grow: 0.97; }

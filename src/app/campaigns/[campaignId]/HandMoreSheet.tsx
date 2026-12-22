@@ -6,6 +6,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import type { HandCard } from "@/lib/battlemap/hand";
 import { costLabel, previewRows, type HandAim } from "@/lib/battlemap/hand-play";
+import { SpellInfoButton } from "@/app/campaigns/[campaignId]/HandSpellInfo";
 import { HandPreviewRows, typeLabel } from "@/app/campaigns/[campaignId]/HandCardFace";
 
 // The cards past the ninth (docs/visual-overhaul-plan.md 5.2): the same
@@ -32,6 +33,8 @@ export function HandMoreSheet({
   displaced,
   urgent,
   fresh,
+  onInfo,
+  hasInfo,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +58,9 @@ export function HandMoreSheet({
   displaced: HandCard[];
   urgent: HandCard[];
   fresh: HandCard[];
+  // A spell's full text (HandSpellInfo.tsx), for the cards that have one.
+  onInfo: (card: HandCard) => void;
+  hasInfo: (card: HandCard) => boolean;
 }) {
   const freshIds = new Set(fresh.map((card) => card.id));
   return (
@@ -90,13 +96,13 @@ export function HandMoreSheet({
               const rows = previewRows(card, card.intent.card === "reaction" ? null : aim, conditions);
               const facts = [card.dice, card.roll, card.range].filter(Boolean).join(" · ");
               return (
-                <li key={card.id} className="hand-more-row" style={{ "--i": index } as CSSProperties}>
+                <li key={card.id} className="hand-more-row flex items-center gap-2" style={{ "--i": index } as CSSProperties}>
                   <button
                     type="button"
                     onClick={() => onPick(card)}
                     aria-disabled={card.disabled ? "true" : undefined}
                     className={cn(
-                      "motion-press flex min-h-14 w-full items-start gap-3 rounded-xl border border-stone-700/60 bg-stone-900/50 px-3 py-2 text-left hover:border-amber-500/40",
+                      "motion-press flex min-h-14 min-w-0 flex-1 items-start gap-3 rounded-xl border border-stone-700/60 bg-stone-900/50 px-3 py-2 text-left hover:border-amber-500/40",
                       card.disabled && !waiting && "opacity-60",
                     )}
                   >
@@ -129,6 +135,7 @@ export function HandMoreSheet({
                       {card.disabled && !waiting ? <span className="mt-1 block text-xs text-amber-300/90">{card.disabled}</span> : null}
                     </span>
                   </button>
+                  {hasInfo(card) ? <SpellInfoButton name={card.name} onOpen={() => onInfo(card)} className="shrink-0" /> : null}
                 </li>
               );
             })}

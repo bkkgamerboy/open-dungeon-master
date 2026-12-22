@@ -44,6 +44,8 @@ function toFact(entry: SpellResult): SpellFact {
     desc: text(entry.data.desc),
     higherLevel: text(entry.data.higher_level),
     concentration: entry.concentration,
+    duration: text(entry.data.duration),
+    components: [text(entry.data.components), text(entry.data.material) ? `(${text(entry.data.material)})` : ""].filter(Boolean).join(" "),
     ...(mech ? { mech } : {}),
     ...(runsAs ? { runsAs } : {}),
     // The bundled data knows no workshop spell, so its card reads the

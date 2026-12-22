@@ -270,7 +270,7 @@ function mapCampaign(row: CampaignRow): Campaign {
     floor: normalizeFloor(parseJson(row.floor_json, null)),
     dmCover: normalizeCover(parseJson(row.dm_cover_json ?? "", null)),
     clock: normalizeClock(parseJson(row.clock_json ?? "", null)),
-    party: partyFromJson(row.party_json ?? ""),
+    party: partyFromJson(row.party_json ?? "", row.id),
   };
 }
 

@@ -10,6 +10,8 @@ import { publishPersisted, publishWithSeq } from "@/lib/events";
 import { removeItemMath } from "@/lib/dm/mutation-math";
 import {
   boxAt,
+  boxLabel,
+  isVault,
   joinNames,
   MAX_PACK_ANIMALS,
   PACK_ANIMAL_NAME_MAX,
@@ -516,6 +518,8 @@ export function restAnimals(campaignId: string): void {
 // ---- storage ----
 
 function boxHere(campaignId: string, party: PartyState): { box: StorageBox; here: PlaceRef } | { error: string } {
+  const vault = party.storage.find(isVault);
+  if (vault) return { box: vault, here: vault.place };
   const here = herePlace(campaignId);
   if (!here) return { error: "Nowhere is recorded as where the party stands." };
   const box = boxAt(party.storage, here.id);
@@ -532,6 +536,9 @@ function boxHere(campaignId: string, party: PartyState): { box: StorageBox; here
 
 // "anywhere" is the DM's: a bank vault in a city with no shop on record.
 export function rentStorage(campaign: Campaign, options: { anywhere?: boolean } = {}): PackResult {
+  if (getParty(campaign.id).storage.some(isVault)) {
+    return { error: "The party has its vault, which opens anywhere outside a fight; there is no box to rent." };
+  }
   const here = herePlace(campaign.id);
   if (!here) return { error: "Nowhere is recorded as where the party stands." };
   if (!options.anywhere && !marketAt(campaign.id, here)) {
@@ -549,6 +556,9 @@ export function rentStorage(campaign: Campaign, options: { anywhere?: boolean } 
 
 export function giveUpStorage(campaign: Campaign): PackResult {
   const party = getParty(campaign.id);
+  if (party.storage.some(isVault)) {
+    return { error: "The party vault is theirs for good." };
+  }
   const found = boxHere(campaign.id, party);
   if ("error" in found) return found;
   if (found.box.inventory.length || found.box.copper > 0) {
@@ -610,7 +620,7 @@ export function storeItem(
   const next = updateParty(campaign.id, (current) => ({ ...current, inventory: afterPack, storage: replaceBox(current.storage, box) }));
   publishParty(campaign.id, next);
   const who = sheetPatch ? sheetPatch.name : "The party";
-  const message = `${who} puts ${qtyText(moving.name, moving.qty)} in the ${found.here.name} storage box${from.kind === "pack" ? " from the shared pack" : ""}.`;
+  const message = `${who} puts ${qtyText(moving.name, moving.qty)} in the ${boxLabel(found.box)}${from.kind === "pack" ? " from the shared pack" : ""}.`;
   note(campaign, message);
   return { ok: true, message, party: next };
 }
@@ -653,7 +663,7 @@ export function retrieveItem(
   const box = { ...found.box, inventory: taken.inventory };
   const next = updateParty(campaign.id, (current) => ({ ...current, inventory: pack, storage: replaceBox(current.storage, box) }));
   publishParty(campaign.id, next);
-  const message = `${who} takes ${qtyText(moving.name, moving.qty)} out of the ${found.here.name} storage box${to.kind === "pack" ? " into the shared pack" : ""}.`;
+  const message = `${who} takes ${qtyText(moving.name, moving.qty)} out of the ${boxLabel(found.box)}${to.kind === "pack" ? " into the shared pack" : ""}.`;
   note(campaign, message);
   return { ok: true, message, party: next };
 }
@@ -675,7 +685,7 @@ export function boxCoins(
   let purse = party.copper;
   let who = "the common purse";
   if (direction === "withdraw" && found.box.copper < amount) {
-    return { error: `The ${found.here.name} box holds ${formatCopper(found.box.copper)}.` };
+    return { error: `The ${boxLabel(found.box)} holds ${formatCopper(found.box.copper)}.` };
   }
   if (source.kind === "purse") {
     if (direction === "deposit" && party.copper < amount) {
@@ -698,8 +708,8 @@ export function boxCoins(
   publishParty(campaign.id, next);
   const message =
     direction === "deposit"
-      ? `${formatCopper(amount)} goes from ${who} into the ${found.here.name} storage box.`
-      : `${formatCopper(amount)} comes out of the ${found.here.name} storage box to ${who}.`;
+      ? `${formatCopper(amount)} goes from ${who} into the ${boxLabel(found.box)}.`
+      : `${formatCopper(amount)} comes out of the ${boxLabel(found.box)} to ${who}.`;
   note(campaign, message, "cue-coin");
   return { ok: true, message, party: next };
 }

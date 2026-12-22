@@ -98,10 +98,29 @@ export function computeFov(
   return visible;
 }
 
-// Pairwise line of sight along a Bresenham ray between tile centers.
-// Endpoints never block themselves: the attacker's own tile is ignored and
-// a target standing in a doorway is still visible.
+// Pairwise line of sight between tile centers, the same from either end:
+// if one cannot see the other, the other cannot see them. A Bresenham ray
+// steps through different tiles depending on the end it is drawn from, so
+// one ray alone let an archer shoot around a corner at someone who had no
+// shot back; both rays must be clear. Endpoints never block themselves: the
+// attacker's own tile is ignored and a target standing in a doorway is still
+// visible.
 export function hasLineOfSight(
+  terrain: string,
+  width: number,
+  height: number,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): boolean {
+  return (
+    rayClear(terrain, width, height, fromX, fromY, toX, toY) &&
+    rayClear(terrain, width, height, toX, toY, fromX, fromY)
+  );
+}
+
+function rayClear(
   terrain: string,
   width: number,
   height: number,
@@ -203,6 +222,16 @@ export function visibleTiles(
 ): Set<number> {
   const maxRadius = Math.max(map.width, map.height);
   const los = computeFov(map.terrain, map.width, map.height, viewer.x, viewer.y, maxRadius);
+  // Whatever a shot can reach is seen too: the sweep above and the line an
+  // attack is judged by part ways at some corners.
+  for (let y = 0; y < map.height; y += 1) {
+    for (let x = 0; x < map.width; x += 1) {
+      const idx = tileIndex(map.width, x, y);
+      if (!los.has(idx) && !blocksSight(tileAt(map.terrain, map.width, x, y)) && hasLineOfSight(map.terrain, map.width, map.height, viewer.x, viewer.y, x, y)) {
+        los.add(idx);
+      }
+    }
+  }
   const zones = map.zones ?? [];
   const obscureBeyond = map.obscureBeyond ?? Infinity;
   if (map.ambient === "bright" && !zones.length && !Number.isFinite(obscureBeyond)) {
@@ -254,13 +283,19 @@ export function visibleTiles(
 // Whether a viewer perceives a creature: the tile is in view, or a sense
 // reaches it. Tremorsense feels anything on the ground within reach, walls
 // or not, and misses whatever flies; blindsight is already in `visible`.
+// The clear line is the one an attack is judged by (hasLineOfSight), so a
+// creature on the player's screen is one they could shoot, and one that
+// could shoot them is on it.
 export function perceivesToken(
   map: MapForVision,
   viewer: Viewer,
   target: { x: number; y: number; movement?: "walk" | "fly" | "burrow" | "dive" },
   visible: Set<number>,
 ): boolean {
-  if (visible.has(tileIndex(map.width, target.x, target.y))) {
+  if (
+    visible.has(tileIndex(map.width, target.x, target.y)) &&
+    hasLineOfSight(map.terrain, map.width, map.height, viewer.x, viewer.y, target.x, target.y)
+  ) {
     return true;
   }
   const distance = chebyshev(viewer.x, viewer.y, target.x, target.y);

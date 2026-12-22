@@ -1,10 +1,12 @@
 "use client";
 
 import { Flag, Loader2, Pencil } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { appConfirm } from "@/components/ui/ConfirmDialog";
 import type { CampaignDifficulty, CampaignStatus } from "@/lib/campaign-types";
+import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/cn";
+import { extraTabsShown, showExtraTabs, subscribeExtraTabs } from "@/lib/dm/extra-tabs";
 import { ui } from "@/lib/ui";
 import {
   ContentImportPicker,
@@ -57,6 +59,7 @@ export function SessionSettings({
   const [editing, setEditing] = useState(false);
   const [prep, setPrep] = useState<ImportSelection>(EMPTY_SELECTION);
   const ended = campaign.status === "ended";
+  const extraTabs = useSyncExternalStore(subscribeExtraTabs, extraTabsShown, () => false);
 
   return (
     <div className="text-sm">
@@ -83,6 +86,16 @@ export function SessionSettings({
           <p className="reveal mt-1 line-clamp-2 text-xs text-stone-500">Setting: {campaign.theme}</p>
         ) : null}
       </div>
+
+      {!isDm ? (
+        <div className="mb-3 flex items-center gap-3 rounded-lg border border-stone-800 bg-stone-950/40 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-stone-300">Lead, Notes and Context tabs</p>
+            <p className="text-xs text-stone-500">Hidden to keep the tab bar short. This device only.</p>
+          </div>
+          <Switch on={extraTabs} onChange={showExtraTabs} label="Show the Lead, Notes and Context tabs" />
+        </div>
+      ) : null}
 
       {/* Every seat at the table reloads when this lands (the import
           route's prep_imported ping), so nothing here needs refreshing. */}

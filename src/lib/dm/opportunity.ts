@@ -39,6 +39,7 @@ import { canAct, canEnemyAct } from "@/lib/dm/can-act";
 import { opportunityReactionKey } from "@/lib/srd/authored-effects-more";
 import { conditionsOf } from "@/lib/dm/vitals-logic";
 import { lightOnAttack } from "@/lib/dm/attack-light";
+import { overhead } from "@/lib/dm/enemy-targeting";
 import { opportunityWeapon } from "@/lib/dm/enemy-profile";
 import { opportunitySight, pcOpportunitySwing, withOpportunityTurn } from "@/lib/dm/opportunity-strike";
 import { martialArtsApplies } from "@/lib/dm/pc-attack-options";
@@ -194,6 +195,10 @@ export function resolveOpportunityAttacks(
       continue;
     }
     const { attack, reachTiles: reach } = weapon;
+    // One in the air leaves a reach that never held them (enemy-targeting.ts).
+    if (overhead(encounter.id, enemy, characterId, reach)) {
+      continue;
+    }
     const leftFrom = leavesReachAt(steps, token, reach, footprintForSize(enemy.stats.size));
 
     if (!leftFrom) {

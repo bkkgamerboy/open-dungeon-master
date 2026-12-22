@@ -31,6 +31,7 @@ import { patchSheet } from "@/lib/db/sheets";
 import { advanceClock } from "@/lib/db/clock";
 import type { CharacterSheet, FullPatchSheetInput } from "@/lib/schemas/sheet";
 import { materialPatch } from "@/lib/dm/cast-material";
+import { arcanumCounter, arcanumLevel } from "@/lib/dm/cast-slot-choice";
 import { freeCastCounter, signatureCounter, spendSignature } from "@/lib/dm/caster-features";
 import { spellFactsFor, spellMechanicsFor, spellSchoolFor } from "@/lib/content";
 import { castShares } from "@/lib/srd/spell-mechanics";
@@ -407,6 +408,8 @@ export function castSpell(
   if ("error" in slot) {
     return slot;
   }
+  // The arcanum the spell was cast through, spent with it below.
+  const arcanum = slot.kind === "none" && !input.ritual && !signature && !freeCast ? arcanumLevel(sheet, facts, input.level) : null;
   const slotLevel = slot.kind === "none" ? null : slot.level;
   const turn = input.ritual ? ({ kind: "free" } as const) : planTurn(sheet, encounter, facts, spell, slotLevel, via);
   if ("error" in turn) {
@@ -433,6 +436,9 @@ export function castSpell(
   }
   if (freeCast) {
     patch.resources = spendSignature(sheet.resources, freeCast);
+  }
+  if (arcanum) {
+    patch.resources = spendSignature(sheet.resources, arcanumCounter(arcanum));
   }
   if (Object.keys(patch).length) {
     patchSheet(sheet.id, patch);

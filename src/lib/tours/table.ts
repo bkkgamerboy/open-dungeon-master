@@ -42,13 +42,6 @@ export const PLAYER_TOUR: TourStep[] = [
     prepare: "show-chat",
   },
   {
-    id: "talk",
-    title: "Hold to talk",
-    body: "Hold the microphone and dictate instead of typing; the words land in the box for you to check before sending.",
-    anchors: ["composer-talk"],
-    prepare: "show-chat",
-  },
-  {
     id: "ask",
     title: "Ask the DM",
     body: "Questions about the story, the rules or your sheet go here, not in the message box: this opens the Ask strip with its own question box. Asking never moves the story on, so it works even while the floor is locked.",

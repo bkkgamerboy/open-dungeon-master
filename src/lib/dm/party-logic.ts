@@ -2,6 +2,7 @@ import { normalizeReputation } from "@/lib/dm/faction-logic";
 import { describeFormation, normalizeFormationChange, type FormationChange } from "@/lib/dm/formation-logic";
 import {
   describePackAnimal,
+  isVault,
   normalizePackAnimals,
   normalizePlace,
   normalizeStorage,
@@ -84,6 +85,8 @@ export const PARTY_ITEM_NAME_MAX = 80;
 export const PARTY_ACTIVITY_MAX = 120;
 export const PARTY_LOCATION_MAX = 120;
 export const MAX_PARTY_ITEMS = 120;
+// How much of the vault the DM is told of each turn.
+const VAULT_LISTED = 25;
 
 export function emptyParty(): PartyState {
   return {
@@ -320,9 +323,19 @@ export function describeParty(
       }`,
     );
   }
-  if (party.storage.length) {
+  const vault = party.storage.find(isVault);
+  if (vault) {
+    // Named in part when it is full: the whole hoard would be sent every turn.
+    const goods = vault.inventory.map((item) => `${item.name}${item.qty > 1 ? ` x${item.qty}` : ""}`);
+    const held = [...goods.slice(0, VAULT_LISTED), ...(goods.length > VAULT_LISTED ? [`and ${goods.length - VAULT_LISTED} more`] : []), ...(vault.copper > 0 ? [formatMoney(vault.copper)] : [])];
+    if (held.length) {
+      lines.push(`Party vault (open from anywhere outside a fight, weighs nothing): ${held.join(", ")}`);
+    }
+  }
+  const boxes = party.storage.filter((box) => !isVault(box));
+  if (boxes.length) {
     lines.push(
-      `Storage boxes: ${party.storage
+      `Storage boxes: ${boxes
         .map((box) => {
           const goods = box.inventory.map((item) => `${item.name}${item.qty > 1 ? ` x${item.qty}` : ""}`);
           const coin = box.copper > 0 ? formatMoney(box.copper) : "";

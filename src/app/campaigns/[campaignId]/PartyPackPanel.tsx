@@ -10,6 +10,8 @@ import {
   PACK_ANIMAL_KINDS,
   MAX_PACK_ANIMALS,
   boxAt,
+  boxLabel,
+  isVault,
   packAnimalKind,
   packReach,
   type PackAnimal,
@@ -144,8 +146,9 @@ export function PartyPackPanel({
     .map((sheet) => ({ id: sheet.id, name: sheet.name, equipment: sheet.equipment, gold: sheet.gold, copper: sheet.copper }));
   const reach = packReach(party.packAnimals, party.animalsLeftAt, hereId || null);
   const load = weightOf(party.inventory);
-  const boxHere: StorageBox | null = hereId ? boxAt(party.storage, hereId) : null;
-  const otherBoxes = party.storage.filter((box) => box.place.id !== hereId);
+  // The vault opens anywhere (src/lib/dm/pack-logic.ts VAULT_PLACE).
+  const boxHere: StorageBox | null = party.storage.find(isVault) ?? (hereId ? boxAt(party.storage, hereId) : null);
+  const otherBoxes = party.storage.filter((box) => box !== boxHere);
   const firstHand = hands[0]?.id ?? "";
   const handOf = (id: string) => hands.find((hand) => hand.id === id) ?? null;
   const looseGear = (id: string) => (handOf(id)?.equipment ?? []).filter((row) => !row.equipped && !row.attuned);
@@ -204,7 +207,7 @@ export function PartyPackPanel({
 
   const takeTargets = (from: "pack" | "box") => [
     ...hands.map((hand) => ({ value: hand.id, label: `To ${hand.name}` })),
-    ...(from === "pack" && boxHere && decides ? [{ value: "box", label: `Into the ${boxHere.place.name} box` }] : []),
+    ...(from === "pack" && boxHere && decides ? [{ value: "box", label: `Into the ${boxLabel(boxHere)}` }] : []),
     ...(from === "box" && decides && reach.reachable ? [{ value: "pack", label: "Into the shared pack" }] : []),
   ];
 
@@ -497,19 +500,19 @@ export function PartyPackPanel({
       </div>
 
       {/* ---- storage ---- */}
-      <SectionHead title="Storage" glyph="ui-storage" level="h3" aside={party.storage.length ? `${party.storage.length}` : undefined} />
+      <SectionHead title="Party vault" glyph="ui-storage" level="h3" aside={boxHere?.inventory.length ? `${boxHere.inventory.length}` : undefined} />
       <div className="space-y-2">
         {boxHere ? (
           <div className="space-y-2 rounded-xl border border-stone-700 bg-stone-900/40 p-2.5">
-            <p className="text-sm text-stone-100">
-              {boxHere.place.name} <span className="text-xs text-emerald-300">you are here</span>
+            <p className="text-xs text-stone-400">
+              {isVault(boxHere) ? "Opens anywhere outside a fight, weighs nothing, and comes along to every new campaign." : boxHere.place.name}
             </p>
             {boxHere.inventory.length ? itemRows(boxHere.inventory, "box", true) : <p className="text-xs text-stone-500">Nothing stored yet.</p>}
             <p className="text-xs text-stone-400">Coin stored: {formatCopper(boxHere.copper)}</p>
             <div className="flex flex-wrap gap-1.5">
               {hands.length || decides ? <KitButton disabled={inCombat} onClick={() => openForm("boxPut")}>Store something</KitButton> : null}
               {hands.length || decides ? <KitButton disabled={inCombat} onClick={() => { openForm("boxCoins"); if (!hands.length) setWho("purse"); }}>Coin</KitButton> : null}
-              {decides && !boxHere.inventory.length && boxHere.copper === 0 ? (
+              {decides && !isVault(boxHere) && !boxHere.inventory.length && boxHere.copper === 0 ? (
                 <KitButton tone="danger" disabled={busy} onClick={() => void send({ do: "give_up_box" })}>Give up this box</KitButton>
               ) : null}
             </div>

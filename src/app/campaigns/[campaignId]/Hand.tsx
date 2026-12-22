@@ -15,6 +15,8 @@ import { HandArrange } from "@/app/campaigns/[campaignId]/HandArrange";
 import { HandMoreSheet } from "@/app/campaigns/[campaignId]/HandMoreSheet";
 import { useHandLayout } from "@/app/campaigns/[campaignId]/useHandLayout";
 import { HAND_TUTORIAL_ID, HandTutorial } from "@/app/campaigns/[campaignId]/HandTutorial";
+import { spellKey } from "@/lib/battlemap/hand-core";
+import { HandSpellInfo } from "@/app/campaigns/[campaignId]/HandSpellInfo";
 import { useHandSpells } from "@/app/campaigns/[campaignId]/HandSpells";
 import { HandReactPrompt } from "@/app/campaigns/[campaignId]/HandReactPrompt";
 import { HandPips } from "@/app/campaigns/[campaignId]/HandPips";
@@ -55,10 +57,8 @@ import type { CharacterSheet } from "@/lib/schemas/sheet";
 // the box is always there to type in instead.
 
 const COLLAPSED_KEY = "odm:hand-collapsed";
-// Set when the hand put itself away after a card was sent (build 24), so it
-// comes back out on this player's next turn; a hand put away by its own
-// button stays away until it is opened.
-const AUTO_COLLAPSED_KEY = "odm:hand-auto-collapsed";
+// The fight the hand was last put away for, so each one starts with it away.
+const FIGHT_KEY = "odm:hand-fight";
 const STORE_EVENT = "odm-hand-store";
 // The committed card's beats, in step with hand.css and hand-motion.css: the
 // card has left the fan by LEFT_MS, and its face-up copy has played, waited
@@ -76,11 +76,12 @@ function subscribeStore(callback: () => void) {
   };
 }
 
-function readFlag(key: string): boolean {
+function readFlag(key: string, unset = false): boolean {
   try {
-    return window.localStorage.getItem(key) === "1";
+    const kept = window.localStorage.getItem(key);
+    return kept === null ? unset : kept === "1";
   } catch {
-    return false;
+    return unset;
   }
 }
 
@@ -91,6 +92,22 @@ function writeFlag(key: string, on: boolean) {
     // Storage can be denied; the choice then lasts as long as the page.
   }
   window.dispatchEvent(new Event(STORE_EVENT));
+}
+
+function readText(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeText(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // As writeFlag: without storage the choice lasts as long as the page.
+  }
 }
 
 function HandInner({
@@ -183,6 +200,8 @@ function HandInner({
   const [folding, setFolding] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  // The spell whose full text is open to read (HandSpellInfo.tsx).
+  const [infoCard, setInfoCard] = useState<HandCard | null>(null);
   const [ending, setEnding] = useState(false);
   // A card's sentence went to the message box to be finished there: when the
   // box sends it, the hand puts itself away as it does after a card is sent.
@@ -190,7 +209,9 @@ function HandInner({
   const [notice, setNotice] = useState("");
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
-  const collapsed = useSyncExternalStore(subscribeStore, () => readFlag(COLLAPSED_KEY), () => false);
+  // Put away until its player opens it: the DM's telling of the fight is what
+  // the space is for (build 45).
+  const collapsed = useSyncExternalStore(subscribeStore, () => readFlag(COLLAPSED_KEY, true), () => true);
   // Once per account, like the tours (issue #306): only a definite "not
   // finished" from the account shows it unasked.
   const tutorialFinished = useTourFinished(HAND_TUTORIAL_ID);
@@ -315,7 +336,6 @@ function HandInner({
     composedRef.current = false;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const close = () => {
-      writeFlag(AUTO_COLLAPSED_KEY, true);
       writeFlag(COLLAPSED_KEY, true);
       setFolding(false);
     };
@@ -336,38 +356,33 @@ function HandInner({
     return () => window.removeEventListener(COMPOSER_SENT_EVENT, onSent);
   }, [putAway]);
 
-  // A new turn in the order (its round and who it rests on) that is this
-  // player's: a hand that put itself away comes back out. One its player put
-  // away stays so.
-  //
   // The enemies' turns (the floor held while the DM plays them) put the hand
-  // away too, so the DM's writing can be read as it comes (build 38); it
-  // comes back when they are done and the turn is this player's. The floor
-  // and the order arrive separately, so a reopen is owed from the moment the
-  // turn moves or the enemies finish, and paid when the turn is ours.
+  // away, so the DM's writing can be read as it comes (build 38). It never
+  // comes back out by itself; its player opens it with the arrow (build 45).
   const turnKey = tableTurnKey(encounter);
   const enemyTurns = encounter.enemyTurns === true;
-  const awayMemory = useRef<HandAwayMemory>({ turnKey: "", enemyTurns: false, reopenOwed: false });
+  const encounterId = encounter.id;
+  const awayMemory = useRef<HandAwayMemory>({ turnKey: "", enemyTurns: false });
   useEffect(() => {
+    // A new fight starts with the hand put away, however the last one ended.
+    const fresh = readText(FIGHT_KEY) !== encounterId;
+    if (fresh) {
+      writeText(FIGHT_KEY, encounterId);
+      writeFlag(COLLAPSED_KEY, true);
+    }
     const step = handAwayStep(awayMemory.current, {
       turnKey,
       enemyTurns,
-      myTurn,
-      collapsed: readFlag(COLLAPSED_KEY),
-      autoCollapsed: readFlag(AUTO_COLLAPSED_KEY),
+      collapsed: readFlag(COLLAPSED_KEY, true),
     });
     awayMemory.current = step.memory;
     if (step.newTurn) {
       composedRef.current = false;
     }
     if (step.putAway) {
-      writeFlag(AUTO_COLLAPSED_KEY, true);
       writeFlag(COLLAPSED_KEY, true);
-    } else if (step.bringBack) {
-      writeFlag(AUTO_COLLAPSED_KEY, false);
-      writeFlag(COLLAPSED_KEY, false);
     }
-  }, [turnKey, myTurn, enemyTurns]);
+  }, [turnKey, enemyTurns, encounterId]);
 
   // The one-tap End beside the pips: the end-turn route the card used.
   const endTurn = useCallback(async () => {
@@ -471,6 +486,11 @@ function HandInner({
 
   if (!sheet || !turn) return null;
 
+  const infoFor = (card: HandCard) => {
+    const name = "spell" in card.intent ? card.intent.spell : undefined;
+    return name ? spells[spellKey(name)] : undefined;
+  };
+
   // Off this character's turn (or while initiative is rolled) the whole
   // hand is held for one reason, the engine's own. The header already says
   // to look the cards over, so a card held only by that stays readable
@@ -553,7 +573,6 @@ function HandInner({
               onClick={() => {
                 clearAim();
                 // Opened or put away by hand: the player's choice from here.
-                writeFlag(AUTO_COLLAPSED_KEY, false);
                 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
                 if (collapsed || still) {
                   writeFlag(COLLAPSED_KEY, !collapsed);
@@ -569,9 +588,9 @@ function HandInner({
               }}
               aria-expanded={!collapsed}
               aria-label={collapsed ? "Show your hand" : "Hide your hand"}
-              className="flex size-9 items-center justify-center rounded-lg text-stone-500 hover:text-amber-200 sm:size-7"
+              className="flex h-14 w-16 items-center justify-center rounded-xl border border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
             >
-              <ChevronDown className={cn("chevron-turn size-4", collapsed && "rotate-180")} />
+              <ChevronDown className={cn("chevron-turn size-12", collapsed && "rotate-180")} strokeWidth={2.5} />
             </button>
           </Tooltip>
         </span>
@@ -624,6 +643,7 @@ function HandInner({
                 conditions={conditions}
                 waiting={isWaiting(card)}
                 onPick={pick}
+                onInfo={infoFor(card) ? setInfoCard : undefined}
               />
             ))}
             {more.length ? (
@@ -656,6 +676,7 @@ function HandInner({
               sentence={sentence}
               sending={sending}
               {...barProps}
+              onInfo={infoFor(picked) ? () => setInfoCard(picked) : undefined}
               onRefused={say}
               // A reaction is taken on anyone's turn: the initiative floor
               // does not hold it (the engine's canAct judges it instead).
@@ -675,7 +696,10 @@ function HandInner({
       <p ref={noticeRef} role="status" className={cn("mt-1 text-xs text-amber-300", notice ? "" : "hidden")}>
         {notice}
       </p>
+      <HandSpellInfo card={infoCard} fact={infoCard ? infoFor(infoCard) : undefined} onClose={() => setInfoCard(null)} />
       <HandMoreSheet
+        onInfo={(card) => setInfoCard(card)}
+        hasInfo={(card) => Boolean(infoFor(card))}
         open={moreOpen}
         onOpenChange={(open) => {
           setMoreOpen(open);
@@ -706,7 +730,6 @@ function HandInner({
                 setArranging(false);
                 setMoreOpen(false);
                 if (collapsed) writeFlag(COLLAPSED_KEY, false);
-                writeFlag(AUTO_COLLAPSED_KEY, false);
                 setTutorialAsked(true);
               }}
             />

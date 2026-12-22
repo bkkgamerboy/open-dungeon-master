@@ -194,38 +194,23 @@ await test("A library hero who ended the last story spent enters the next one re
 });
 
 // 2. The hand goes away while the enemies take their turns.
-await test("The hand puts itself away for the enemies' turns and comes back on the player's turn", async () => {
+await test("The hand puts itself away for the enemies' turns and never comes back out by itself (build 45)", async () => {
   const { handAwayStep } = await import("../src/lib/battlemap/hand-table.ts");
-  let memory = { turnKey: "", enemyTurns: false, reopenOwed: false };
+  let memory = { turnKey: "", enemyTurns: false };
   let collapsed = false;
-  let auto = false;
   const step = (now) => {
-    const out = handAwayStep(memory, { ...now, collapsed, autoCollapsed: auto });
+    const out = handAwayStep(memory, { ...now, collapsed });
     memory = out.memory;
-    if (out.putAway) [collapsed, auto] = [true, true];
-    if (out.bringBack) [collapsed, auto] = [false, false];
+    if (out.putAway) collapsed = true;
     return out;
   };
-  step({ turnKey: "1:swift", enemyTurns: false, myTurn: true });
-  assert.equal(collapsed, false, "Swift's turn: the hand is out");
-  // Swift ends; the pointer moves on to Bruce, held while the enemies act.
-  step({ turnKey: "1:bruce", enemyTurns: true, myTurn: false });
+  step({ turnKey: "1:swift", enemyTurns: false });
+  assert.equal(collapsed, false, "a hand its player opened stays out on their turn");
+  step({ turnKey: "1:bruce", enemyTurns: true });
   assert.equal(collapsed, true, "the enemies' turns put it away");
-  // The floor comes back a beat after the enemies finish.
-  step({ turnKey: "1:bruce", enemyTurns: false, myTurn: false });
-  assert.equal(collapsed, true, "not yet: the turn is not the player's on this screen yet");
-  step({ turnKey: "1:bruce", enemyTurns: false, myTurn: true });
-  assert.equal(collapsed, false, "Bruce's turn: the hand is back");
-  // A card played puts it away (build 24); the same turn does not bring it back.
-  [collapsed, auto] = [true, true];
-  step({ turnKey: "1:bruce", enemyTurns: false, myTurn: false });
-  step({ turnKey: "1:bruce", enemyTurns: false, myTurn: true });
-  assert.equal(collapsed, true, "the DM's reply to the card can be read");
-  // A hand its player put away stays away through everything.
-  [collapsed, auto] = [true, false];
-  step({ turnKey: "2:swift", enemyTurns: true, myTurn: false });
-  step({ turnKey: "2:swift", enemyTurns: false, myTurn: true });
-  assert.equal(collapsed, true);
+  step({ turnKey: "1:bruce", enemyTurns: false });
+  step({ turnKey: "2:swift", enemyTurns: false });
+  assert.equal(collapsed, true, "it waits to be opened");
 });
 
 // 5. A table of one has no voice call and no X-card.

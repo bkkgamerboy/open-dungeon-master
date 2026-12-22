@@ -113,28 +113,24 @@ await test("animals left at a place keep the pack there, for the DM too", async 
   assert.equal(getParty(world.campaignId).animalsLeftAt, null);
 });
 
-await test("a box is rented where there is a market and used only there", async () => {
+await test("the party vault opens anywhere, with no box to rent", async () => {
   upsertCurrentLocation({ campaignId: world.campaignId, name: "The Undercroft" });
-  const nowhere = await act(lead, { do: "rent_box" });
-  assert.equal(nowhere.status, 400);
-  upsertCurrentLocation({ campaignId: world.campaignId, name: "Lanternhill" });
   const rented = await act(lead, { do: "rent_box" });
-  assert.equal(rented.status, 200, rented.json.error);
+  assert.equal(rented.status, 400);
+  assert.match(rented.json.error, /vault/);
+  upsertCurrentLocation({ campaignId: world.campaignId, name: "Lanternhill" });
   const fromPack = await act(lead, { do: "box_put", from: "pack", name: "Plate armor" });
   assert.equal(fromPack.status, 200, fromPack.json.error);
   assert.equal(inPack("Plate armor"), 0);
   const wand = await act(lead, { do: "box_put", from: hero.id, name: "Wand of Magic Missiles" });
   assert.equal(wand.status, 200, wand.json.error);
   const box = getParty(world.campaignId).storage[0];
-  assert.equal(box.place.name, "Lanternhill");
+  assert.equal(box.place.name, "Party vault");
   assert.deepEqual(box.inventory.map((item) => item.name).sort(), ["Plate armor", "Wand of Magic Missiles"]);
   upsertCurrentLocation({ campaignId: world.campaignId, name: "The Undercroft" });
-  const away = await act(lead, { do: "box_take", to: hero.id, name: "Wand of Magic Missiles" });
-  assert.equal(away.status, 400);
-  assert.match(away.json.error, /Lanternhill/);
-  upsertCurrentLocation({ campaignId: world.campaignId, name: "Lanternhill" });
   const out = await act(lead, { do: "box_take", to: hero.id, name: "Wand of Magic Missiles" });
   assert.equal(out.status, 200, out.json.error);
+  upsertCurrentLocation({ campaignId: world.campaignId, name: "Lanternhill" });
   const row = world.sheet(hero.id).equipment.find((item) => item.name === "Wand of Magic Missiles");
   assert.equal(row.charges, 4, "the same wand comes out");
   assert.equal(row.slug, "wand-of-magic-missiles");
@@ -187,7 +183,7 @@ await test("the DM is told about the animals and the boxes", async () => {
   const { describeParty } = await import("../src/lib/dm/party-logic.ts");
   const text = describeParty(getParty(world.campaignId), (copper) => `${copper / 100} gp`, (id) => id);
   assert.match(text, /Pack animals: Old Tom \(draft horse, 19\/19 HP/);
-  assert.match(text, /Storage boxes: Lanternhill \(2 gp\)/);
+  assert.match(text, /Party vault \(open from anywhere.*: 2 gp/);
   assert.match(text, /Shared pack \(.* of 540 lb, carried by Old Tom\)/);
 });
 

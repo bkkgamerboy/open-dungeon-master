@@ -109,7 +109,7 @@ try {
     const viewports = (scenario.viewports ?? ["desktop"]).filter((name) => !viewportFilter || viewportFilter.includes(name));
     for (const viewport of viewports) {
       const tag = `${scenario.name}-${viewport}${app ? "-app" : ""}`;
-      const context = await newContext(browser, viewport, { app });
+      const context = await newContext(browser, viewport, { app, device: scenario.device });
       const page = await context.newPage();
       const apiContext = await browser.newContext();
       const harness = pageHarness({ page, base, ids, app, viewport, outDir, tag, api: apiContext.request });

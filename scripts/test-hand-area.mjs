@@ -70,7 +70,9 @@ test("an area spell's card carries its area, and a spell with none does not", ()
   assert.equal(card("Web").area?.pick, "point");
   assert.equal(card("Wall of Fire").area?.pick, "wall");
   assert.equal(card("Gust of Wind").area?.pick, "direction");
-  assert.equal(card("Fireball").area, undefined, "Fireball leaves nothing on the ground");
+  assert.equal(card("Fireball").area?.pick, "point", "Fireball is aimed at a point (build 45)");
+  assert.equal(card("Fireball").area?.burst?.feet, 20);
+  assert.equal(area.areaFor("Fireball"), null, "and leaves nothing on the ground");
   assert.equal(area.areaFor("Spirit Guardians").pick, "none");
   assert.equal(area.areaFor("Globe of Invulnerability").pick, "none");
   assert.equal(area.areaFor("Light"), null, "Light lights the caster's token; there is nothing to aim");

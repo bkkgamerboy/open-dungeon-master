@@ -10,7 +10,10 @@ export function downloadBlob(name: string, blob: Blob): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Not at once: the Android app reads the file from this address after the
+  // click has returned, and an address already withdrawn failed every export
+  // there with "Failed to fetch".
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 // A character name reduced to something every filesystem accepts.

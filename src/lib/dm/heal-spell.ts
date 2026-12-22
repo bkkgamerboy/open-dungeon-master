@@ -20,6 +20,7 @@
 //
 // This module does not import mutations.ts: the cast is handed in.
 
+import { castShares } from "@/lib/srd/spell-mechanics";
 import { allocateSeq, type Campaign } from "@/lib/db/campaigns";
 import { getActiveEncounter } from "@/lib/db/encounters";
 import { getSheetById, patchSheet } from "@/lib/db/sheets";
@@ -61,6 +62,36 @@ export function maximumOf(expression: string): number {
     total += sign * (dice ? Number(dice[1] || 1) * Number(dice[2]) : Number(bare) || 0);
   }
   return total;
+}
+
+// A group heal still being handed round: the casting, how much of it is left
+// and who it has reached. Kept for the DM turn that cast it and no longer.
+type OpenHealing = { slotLevel: number; left: number; pool: boolean; healed: string[] };
+const openHealings = new Map<string, { turnId: string; open: OpenHealing }>();
+const healingKey = (casterId: string, spell: string) => `${casterId}|${spell.trim().toLowerCase()}`;
+
+function openHealing(turnId: string, casterId: string, spell: string, open: OpenHealing) {
+  for (const [key, entry] of openHealings) {
+    if (entry.turnId !== turnId) {
+      openHealings.delete(key);
+    }
+  }
+  openHealings.set(healingKey(casterId, spell), { turnId, open });
+}
+
+function sharedHealing(turnId: string, casterId: string, spell: string, targetId: string, amount: number, level: number | undefined): Record<string, unknown> | null {
+  const entry = openHealings.get(healingKey(casterId, spell));
+  if (!entry || entry.turnId !== turnId || entry.open.left < 1) {
+    return null;
+  }
+  const { open } = entry;
+  if ((!open.pool && open.healed.includes(targetId)) || (level !== undefined && level !== open.slotLevel)) {
+    return null;
+  }
+  const uses = open.pool ? Math.min(open.left, Math.max(1, Math.floor(amount))) : 1;
+  open.left -= uses;
+  open.healed.push(targetId);
+  return { ok: true, slotLevel: open.slotLevel, uses, continuing: `${spell}: the same casting; nothing more is spent.` };
 }
 
 export function castHealingSpell(
@@ -134,7 +165,11 @@ export function castHealingSpell(
     };
   }
 
-  const paid = cast({
+  // One Mass Cure Wounds heals six: the ones after the first belong to the
+  // casting already paid for, by a slot, a scroll or a staff, in a fight or
+  // out of one. The same creature again is a new casting.
+  const continuing = sharedHealing(turnId, caster.id, name, target.id, input.amount ?? 0, input.level);
+  const paid = continuing ?? cast({
     characterId: caster.id,
     spell: input.spell,
     ...(input.level !== undefined ? { level: input.level } : {}),
@@ -144,6 +179,17 @@ export function castHealingSpell(
   });
   if ("error" in paid) {
     return { error: String(paid.error) };
+  }
+  // (In a fight a slot's casting is held open by the turn itself: sharesLeft.)
+  if (!continuing && paid.sharesLeft === undefined && (mech?.targets || mech?.healPool)) {
+    const level = typeof paid.slotLevel === "number" ? paid.slotLevel : facts.level;
+    const shares = castShares(mech, { spellLevel: facts.level, slotLevel: level, casterLevel: caster.level });
+    openHealing(turnId, caster.id, name, {
+      slotLevel: level,
+      left: shares - (mech.healPool ? (input.amount ?? 0) : 1),
+      pool: Boolean(mech.healPool),
+      healed: [target.id],
+    });
   }
   const slotLevel = typeof paid.slotLevel === "number" ? paid.slotLevel : facts.level;
   if (mech?.healPool) {

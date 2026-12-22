@@ -1,5 +1,6 @@
 import { getDatabase, parseJson } from "@/lib/db/core";
 import { repairedWeight } from "@/lib/content/item-weights";
+import { keepVault, withVault } from "@/lib/db/party-vault";
 import { normalizeParty, type PartyState } from "@/lib/dm/party-logic";
 
 // Reading and writing the party record.
@@ -13,13 +14,15 @@ export function getParty(campaignId: string): PartyState {
   const row = getDatabase()
     .prepare(`SELECT party_json FROM campaigns WHERE id = ?`)
     .get(campaignId) as { party_json?: string } | undefined;
-  return partyFromJson(row?.party_json ?? "");
+  return partyFromJson(row?.party_json ?? "", campaignId);
 }
 
 // The stored column read into a party, here and on every Campaign
 // (src/lib/db/campaigns.ts), so both read the same value.
-export function partyFromJson(json: string): PartyState {
-  return withRepairedWeights(normalizeParty(parseJson(json, null)));
+// (src/lib/db/campaigns.ts) with the owner's vault among its boxes
+// (src/lib/db/party-vault.ts).
+export function partyFromJson(json: string, campaignId: string): PartyState {
+  return withVault(campaignId, withRepairedWeights(normalizeParty(parseJson(json, null))));
 }
 
 // The shared pack keeps the per-unit weight of what was put in it, so a dart
@@ -44,7 +47,7 @@ function withRepairedWeights(party: PartyState): PartyState {
 export function setParty(campaignId: string, party: PartyState) {
   getDatabase()
     .prepare(`UPDATE campaigns SET party_json = ? WHERE id = ?`)
-    .run(JSON.stringify(party), campaignId);
+    .run(JSON.stringify(keepVault(campaignId, party)), campaignId);
 }
 
 // Read, change, write, in one place. Two engines touching the party at once
@@ -58,4 +61,30 @@ export function updateParty(
   const next = change(getParty(campaignId));
   setParty(campaignId, next);
   return next;
+}
+
+// What the party shares goes on with it into a new campaign: the shared pack,
+// the common purse and the pack animals of the owner's last one that had any.
+// (The vault needs no carrying: it is the owner's.) The old campaign keeps
+// its own record, so opening it again finds it as it was left.
+export function carrySharedPack(campaignId: string, ownerUserId: string): void {
+  const rows = getDatabase()
+    .prepare(
+      `SELECT id, party_json FROM campaigns WHERE owner_user_id = ? AND id <> ? AND kind = 'campaign' ORDER BY updated_at DESC, rowid DESC LIMIT 20`,
+    )
+    .all(ownerUserId, campaignId) as Array<{ id: string; party_json: string | null }>;
+  for (const row of rows) {
+    const last = partyFromJson(row.party_json ?? "", row.id);
+    if (!last.inventory.length && !last.copper && !last.packAnimals.length) {
+      continue;
+    }
+    updateParty(campaignId, (current) => ({
+      ...current,
+      inventory: last.inventory,
+      copper: last.copper,
+      packAnimals: last.packAnimals.map((animal) => ({ ...animal, hp: animal.maxHp })),
+      animalsLeftAt: null,
+    }));
+    return;
+  }
 }

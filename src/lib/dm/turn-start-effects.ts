@@ -12,6 +12,7 @@ import { publishWithSeq } from "@/lib/events";
 import { holyNimbusTurnStart } from "@/lib/dm/combat-features";
 import { refillLegendaryForTurn } from "@/lib/dm/legendary-tools";
 import { landTheFlightless } from "@/lib/dm/map-tools";
+import { liftTheFlying } from "@/lib/dm/enemy-targeting";
 import { regenerationTurnStart } from "@/lib/dm/regeneration-turn";
 import { beginTurns, endTurns } from "@/lib/dm/turn-end";
 
@@ -41,6 +42,8 @@ export function turnStartEffects(
     // A character aloft whose flight has ended comes down.
     ...landTheFlightless(campaign, encounter.id),
   ];
+  // One whose Fly still runs takes to the air again as their turn starts.
+  liftTheFlying(campaign, encounter.id, starting.filter((id) => !enemiesById.has(id)));
   for (const id of starting) {
     const enemy = enemiesById.get(id);
     if (enemy?.status === "alive") {

@@ -11,6 +11,7 @@ const PROMPT = "Which way does the party take at the ford?";
 export default {
   name: "no-spotlight-card",
   viewports: ["desktop", "phone"],
+  device: { "odm:extra-tabs": "1" },
   async run(t) {
     const { page, root, ids, base, api, viewport } = t;
     const floor = (data) => api.post(`${base}/api/campaigns/${ids.quietId}/floor`, { data });

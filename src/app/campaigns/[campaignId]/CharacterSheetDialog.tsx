@@ -241,6 +241,27 @@ export function CharacterSheetDialog({
               <X className="size-4" />
             </Dialog.Close>
           </div>
+          <div className="mb-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={pdfBusy}
+              className={ui.btnSmall}
+              title="Download this character sheet as a fillable PDF"
+            >
+              <FileDown className="size-3.5" /> {pdfBusy ? "Preparing..." : "Download PDF"}
+            </button>
+            {steersStory && onAdjust ? (
+              <button
+                type="button"
+                onClick={onAdjust}
+                className={ui.btnSmall}
+                title="Party lead: correct this character's stats, items, and spells"
+              >
+                <Wrench className="size-3.5" /> Adjust
+              </button>
+            ) : null}
+          </div>
 
           <div className="space-y-1.5">
             <HpBar current={sheet.currentHp} max={hp.max} temp={sheet.tempHp ?? 0} note={hp.note} />
@@ -596,28 +617,6 @@ export function CharacterSheetDialog({
               <p className="whitespace-pre-wrap text-xs text-stone-300">{sheet.notes}</p>
             </SheetBlock>
           ) : null}
-
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={pdfBusy}
-              className={ui.btnSmall}
-              title="Download this character sheet as a fillable PDF"
-            >
-              <FileDown className="size-3.5" /> {pdfBusy ? "Preparing..." : "Download PDF"}
-            </button>
-            {steersStory && onAdjust ? (
-              <button
-                type="button"
-                onClick={onAdjust}
-                className={ui.btnSmall}
-                title="Party lead: correct this character's stats, items, and spells"
-              >
-                <Wrench className="size-3.5" /> Adjust
-              </button>
-            ) : null}
-          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

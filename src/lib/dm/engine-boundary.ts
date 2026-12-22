@@ -168,11 +168,13 @@ export function collectExchanges(conversation: readonly GuardMessage[]): ToolExc
     }
   }
 
-  const exchanges: ToolExchange[] = calls.map((call) => ({
-    name: call.name,
-    arguments: call.args,
-    result: call.id ? results.get(call.id) ?? null : null,
-  }));
+  const exchanges: ToolExchange[] = calls.flatMap((call) => {
+    const result = call.id ? results.get(call.id) ?? null : null;
+    // One pc_attack makes the whole Attack action (full-attack.ts); each
+    // swing after the first is an exchange of its own.
+    const further = Array.isArray(result?.furtherAttacks) ? (result.furtherAttacks as Array<Record<string, unknown>>) : [];
+    return [result, ...further].map((entry) => ({ name: call.name, arguments: call.args, result: entry }));
+  });
   for (const orphan of orphans) {
     exchanges.push({ name: "", arguments: "", result: orphan });
   }

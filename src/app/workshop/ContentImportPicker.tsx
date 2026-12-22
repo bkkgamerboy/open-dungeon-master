@@ -1,10 +1,12 @@
 "use client";
 
-import { AlertTriangle, Hammer, Info, Loader2 } from "lucide-react";
+import { AlertTriangle, FileUp, Hammer, Info, Loader2 } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { FieldLabel } from "@/app/workshop/kit";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
+import { MAX_BUNDLE_BYTES } from "@/lib/workshop/bundle";
 import { ui } from "@/lib/ui";
 import {
   IMPORT_KINDS,
@@ -140,6 +142,58 @@ export function ContentImportPicker({
     void refreshPlan();
   }, [refreshPlan]);
 
+  // A pack's own file, opened here: it becomes a workshop the way "Open a
+  // bundle" makes one, and is chosen as the source at once.
+  async function openPack(file: File | undefined) {
+    if (!file) return;
+    setNote("");
+    if (file.size > MAX_BUNDLE_BYTES) {
+      setNote(`That file is larger than ${MAX_BUNDLE_BYTES / 1024 / 1024} MB.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch("/api/workshops/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: await file.text() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNote(data.error || "That pack could not be read.");
+        return;
+      }
+      const listed = await fetch("/api/import-sources").then((answer) => (answer.ok ? answer.json() : null));
+      const fresh: ImportSourceSummary[] = listed?.sources ?? [];
+      setSources(fresh);
+      choose(fresh.find((source) => source.id === data.workshopId) ?? null);
+    } catch {
+      setNote("Could not reach the server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const packButton = (
+    <div>
+      <label className={cn(ui.btnSmall, "inline-flex min-h-10 cursor-pointer items-center gap-1.5", busy && "opacity-50")}>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
+        Open a pack file
+        <input
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          disabled={busy}
+          onChange={(event) => {
+            void openPack(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+      </label>
+      {!campaignId && note ? <p role="status" className="mt-1 text-xs text-amber-300">{note}</p> : null}
+    </div>
+  );
+
   function choose(source: ImportSourceSummary | null) {
     if (!source) {
       onChange(EMPTY_SELECTION);
@@ -212,10 +266,13 @@ export function ContentImportPicker({
 
   if (!offered.length) {
     return (
-      <p className="text-xs text-stone-500">
-        You have nothing to copy from yet. Build maps, lore and encounters in the Workshop, or run
-        a campaign, and you can bring any of it straight in here.
-      </p>
+      <div className="space-y-2">
+        <p className="text-xs text-stone-500">
+          You have nothing to copy from yet. Open a pack file, or build maps, lore and encounters in
+          the Workshop, and you can bring any of it straight in here.
+        </p>
+        {packButton}
+      </div>
     );
   }
 
@@ -244,6 +301,8 @@ export function ContentImportPicker({
           ]}
         />
       </div>
+
+      {packButton}
 
       {chosen ? (
         available.length ? (

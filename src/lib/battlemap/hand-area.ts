@@ -14,6 +14,8 @@
 // arguments and holds the stored area to this preview.
 //
 // Pure: the Hand, the board and the console's form all import it.
+import { CHOOSES_TARGETS, SRD_AREAS, areaShapeFromText, type AreaShape } from "@/lib/battlemap/area-shape";
+import { templateTiles } from "@/lib/battlemap/template";
 import { layZone, type ZoneLayout, type ZoneMap } from "@/lib/battlemap/zones";
 import { zoneRowFor, type ZoneNamed, type ZoneShape, type ZoneTone } from "@/lib/battlemap/zones-spells";
 import type { XY } from "@/lib/battlemap/types";
@@ -31,6 +33,9 @@ export type HandArea = {
   pick: AreaPickKind;
   shape: ZoneShape;
   tone: ZoneTone;
+  // An instant area (Fireball, Cone of Cold): the shape its text prints, laid
+  // by the template geometry the engine catches creatures with.
+  burst?: AreaShape;
   // The spell row's own line, for the aim bar ("difficult terrain; ...").
   summary: string;
 };
@@ -48,6 +53,26 @@ export function areaFor(named: ZoneNamed, slotLevel: number | null = null): Hand
   const pick: AreaPickKind =
     row.shape === "aura" || row.self ? "none" : row.shape === "line" ? "direction" : row.shape === "wall" ? "wall" : "point";
   return { spell, ...(runsAs ? { runsAs } : {}), slotLevel, pick, shape: row.shape, tone: row.tone, summary: row.summary };
+}
+
+const BURST_TONE: ZoneTone = "fire";
+
+// The area of a spell that strikes once and is gone, from its own words
+// (area-shape.ts); null for one with no such area or that picks its targets.
+export function burstFor(spell: string, fact: { desc: string; range: string }): HandArea | null {
+  const shape = areaShapeFromText(fact.desc, fact.range) ?? SRD_AREAS[spell.trim().toLowerCase()] ?? null;
+  if (!shape || CHOOSES_TARGETS.test(fact.desc)) return null;
+  const self = shape.self || /\bself\b/i.test(fact.range);
+  const pick: AreaPickKind = !self ? "point" : shape.shape === "sphere" || shape.shape === "cylinder" ? "none" : "direction";
+  return {
+    spell,
+    slotLevel: null,
+    pick,
+    shape: "sphere",
+    tone: BURST_TONE,
+    burst: { ...shape, self },
+    summary: `${shape.feet}-foot ${shape.shape}: everyone in it is caught, friends too`,
+  };
 }
 
 const same = (a: XY | undefined, b: XY | undefined) => Boolean(a && b && a.x === b.x && a.y === b.y);
@@ -96,6 +121,13 @@ export function hoverPick(area: HandArea, pick: AreaPick, hover: XY | null): Are
 // The squares the engine lays for this pick, or null when the pick does not
 // fix them yet (a burst with no centre, a line with no direction).
 export function areaCells(area: HandArea, pick: AreaPick, map: ZoneMap, caster: XY | null): ZoneLayout | null {
+  if (area.burst) {
+    const { shape, feet, self } = area.burst;
+    const from = self ? caster : pick.at ?? null;
+    const target = self && area.pick === "direction" ? pick.toward ?? null : from;
+    if (!from || !target) return null;
+    return { cells: templateTiles(map, { shape: shape === "cylinder" ? "sphere" : shape, origin: from, target, sizeFeet: feet }) };
+  }
   const row = zoneRowFor(area);
   if (!row) return null;
   let origin: XY | null;
@@ -134,7 +166,7 @@ export function pickHint(area: HandArea, pick: AreaPick): string {
     case "none":
       return "It is laid around you.";
     case "direction":
-      return pick.toward ? "Tap another square to turn it." : "Tap the board where the line blows toward.";
+      return pick.toward ? "Tap another square to turn it." : "Tap the board where it goes toward.";
     case "wall":
       return !pick.at
         ? "Tap the board where the wall begins."

@@ -21,7 +21,7 @@ import { wearsUntrainedArmor } from "@/lib/srd/armor";
 import { matchWeapon } from "@/lib/srd/weapons";
 import { spendAction, spendCastAttack, type TurnBudget } from "@/lib/dm/action-budget";
 import { channelOptionCastProblem } from "@/lib/dm/option-costs";
-import { masteredSpell, pactLevelFor } from "@/lib/dm/cast-slot-choice";
+import { masteredSpell, arcanumCounter, arcanumLevel, pactLevelFor } from "@/lib/dm/cast-slot-choice";
 
 export type CastRefusal = { error: string };
 
@@ -42,6 +42,7 @@ type Caster = Pick<
   | "wildShape"
   | "gold"
   | "copper"
+  | "resources"
 >;
 
 // Names are compared as a person hears them: case, spacing and an apostrophe
@@ -265,6 +266,15 @@ export function slotPlan(
   // their own level, spend no slot.
   if (facts && facts.level <= 2 && (!named || named === facts.level) && masteredSpell(sheet, names)) {
     return { kind: "none", note: `${facts.name} is mastered (Spell Mastery): cast at its own level, no slot is spent.` };
+  }
+  // A warlock's Mystic Arcanum: once a day each, no slot. A level named below
+  // the spell's own is the pact slot the caller took it for.
+  const arcanum = arcanumLevel(sheet, facts, named);
+  if (arcanum && facts) {
+    const used = sheet.resources?.[arcanumCounter(arcanum)];
+    return used && used.used >= used.max
+      ? { error: `${sheet.name} has already used the ${arcanum}th-level Mystic Arcanum; it comes back after a long rest. ${facts.name} is not cast.` }
+      : { kind: "none", note: `${facts.name} is cast through Mystic Arcanum: no slot spent, once until a long rest.` };
   }
   const level = Math.floor(named && named > 0 ? named : (facts ? pactLevelFor(sheet, facts, names) : 0));
   if (level < 1 || level > 9) {

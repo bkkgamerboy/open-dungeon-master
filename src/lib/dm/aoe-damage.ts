@@ -3,8 +3,9 @@
 // a trap). Split out of encounter-tools-extra.ts; never imports encounter-tools.
 
 import { magicImmunityProblem } from "@/lib/dm/monster-traits";
-import { abilityAreaShape, areaProblem, spellAreaShape } from "@/lib/dm/aoe-shape";
-import { spellFactsFor } from "@/lib/content";
+import { CHOOSES_TARGETS } from "@/lib/battlemap/area-shape";
+import { abilityAreaShape, areaProblem, caughtInArea, spellAreaShape } from "@/lib/dm/aoe-shape";
+import { findSpellByName, spellFactsFor, spellMechanicsFor } from "@/lib/content";
 import { bindsWorthResisting } from "@/lib/dm/legendary-logic";
 import { elementalAdeptApplies, floorDamageDice } from "@/lib/srd/feat-combat";
 import { z } from "zod";
@@ -42,6 +43,7 @@ import { spellAuthorsFor } from "@/lib/dm/spell-authors";
 import { globeProblemFor } from "@/lib/dm/zone-rules";
 import { partsTaken, partsTotal, splitDamageExpression, type DamagePart } from "@/lib/dm/aoe-parts";
 import { castingHold, outOfReach } from "@/lib/dm/spell-planes";
+import { targetProblem } from "@/lib/dm/enemy-targeting";
 import { castPrismaticSpray, isPrismaticSpray } from "@/lib/dm/prismatic";
 
 export { aoeDamageTool } from "@/lib/dm/aoe-damage-tool";
@@ -69,6 +71,41 @@ const aoeArgsSchema = z.object({
   reason: z.string().optional(),
   ...zoneArgsSchema,
 });
+
+// The aoe_damage arguments for a cast_at_enemy that names an instant area
+// spell (Fireball, Cone of Cold) on a board, or null for anything else.
+export function instantAreaCall(campaign: Campaign, rawArguments: string): string | null {
+  const encounter = getActiveEncounter(campaign.id);
+  if (!encounter || !getBattleMapForEncounter(encounter.id)) {
+    return null;
+  }
+  let args: Record<string, unknown>;
+  try {
+    args = JSON.parse(rawArguments || "{}") as Record<string, unknown>;
+  } catch {
+    // cast_at_enemy answers its own malformed arguments.
+    return null;
+  }
+  const spell = typeof args.spell === "string" ? args.spell : "";
+  const authors = spellAuthorsFor(campaign);
+  const mech = spell ? spellMechanicsFor({ spell, userIds: authors })?.mech : null;
+  const words = String((spell && findSpellByName(spell, authors)?.data.desc) || "");
+  if (
+    !spell || !mech || mech.resolution !== "save" || mech.targets || mech.riders?.clusterFeet || CHOOSES_TARGETS.test(words) ||
+    zoneRowFor({ spell, runsAs: spellEngineName(spell, authors) }) || !spellAreaShape(spell, authors)
+  ) {
+    return null;
+  }
+  return JSON.stringify({
+    spell,
+    casterId: args.characterId,
+    enemyIds: [args.targetEnemyId],
+    ...(args.level !== undefined ? { level: args.level } : {}),
+    ...(args.overchannel !== undefined ? { overchannel: args.overchannel } : {}),
+    ...(args.reason !== undefined ? { reason: args.reason } : {}),
+    ...Object.fromEntries(["atX", "atY", "towardX", "towardY"].filter((key) => args[key] !== undefined).map((key) => [key, args[key]])),
+  });
+}
 
 export function handleAoeDamage(
   campaign: Campaign,
@@ -134,6 +171,37 @@ export function handleAoeDamage(
   for (const ref of (args.targets ?? "").split(",").map((part) => part.trim()).filter(Boolean)) {
     addRef(ref);
   }
+  // A character's instant area (Fireball) strikes everyone standing in it,
+  // friend or foe, whoever was listed: the board says who that is.
+  let laidAt: { x: number; y: number } | null = null;
+  if (args.spell && args.casterId && !args.casterEnemyId && !zoneRowFor(engineSpell)) {
+    const blaster = resolveSheetRef(args.casterId, sheets, sheetsById);
+    const authors = spellAuthorsFor(campaign);
+    const area = spellAreaShape(args.spell, authors);
+    const facts = spellFactsFor(args.spell, authors);
+    const mech = spellMechanicsFor({ spell: args.spell, userIds: authors })?.mech;
+    const words = String(findSpellByName(args.spell, authors)?.data.desc ?? "");
+    if (blaster && area && !mech?.targets && !mech?.riders?.clusterFeet && !CHOOSES_TARGETS.test(words)) {
+      const caught = caughtInArea({
+        encounterId: encounter.id,
+        casterId: blaster.id,
+        area: { ...area, self: area.self || facts?.range.kind === "self" },
+        rangeFeet: facts?.range.kind === "feet" ? facts.range.feet : null,
+        named: [...enemyTargets.map((enemy) => enemy.id), ...pcTargets.map((sheet) => sheet.id)],
+        ...zonePlacement(args),
+      });
+      if (caught) {
+        enemyTargets.splice(0, enemyTargets.length);
+        pcTargets.splice(0, pcTargets.length);
+        unmatched.splice(0, unmatched.length);
+        [...caught.enemyIds, ...caught.characterIds].forEach(addRef);
+        if (!enemyTargets.length && !pcTargets.length) {
+          return { error: `Nobody stands in ${args.spell}'s area there. Nothing was spent; aim it where someone is.` };
+        }
+        laidAt = area.self ? null : caught.at;
+      }
+    }
+  }
   // The dead are beyond an area's harm: no save, no damage, no condition,
   // and no place on its card (apply_damage refuses them anyway).
   const skippedDead = pcTargets.filter((sheet) => sheet.deathSaves?.dead).map((sheet) => sheet.name);
@@ -161,6 +229,16 @@ export function handleAoeDamage(
     pcTargets.splice(0, pcTargets.length, ...pcTargets.filter((sheet) => !beyondReach.includes(sheet.name)));
     if (!enemyTargets.length && !pcTargets.length) {
       return { error: `${beyondReach.join(", ")} ${beyondReach.length === 1 ? "is" : "are"} out of reach of the Material Plane; the area catches nobody. Nothing was spent.` };
+    }
+  }
+  // An area catches the fallen lying in it, but the AI's enemy does not
+  // spend one on them alone while others stand (enemy-targeting.ts).
+  if (args.casterEnemyId && !enemyTargets.length && pcTargets.length) {
+    const blaster = resolveEnemyRef(encounter.id, args.casterEnemyId);
+    const fresh = pcTargets.map((sheet) => getSheetById(sheet.id) ?? sheet);
+    const onlyFallen = blaster && fresh.every((sheet) => sheet.currentHp <= 0) ? targetProblem(campaign, turn, encounter, blaster, fresh[0], "spell") : null;
+    if (onlyFallen) {
+      return { error: onlyFallen };
     }
   }
   // A Globe of Invulnerability shields the creatures inside it from a spell
@@ -222,6 +300,7 @@ export function handleAoeDamage(
       enemies: enemyTargets,
       characters: pcTargets,
       ...zonePlacement(args),
+      ...(laidAt ? { at: laidAt } : {}),
     });
     if ("error" in planned) {
       return planned;

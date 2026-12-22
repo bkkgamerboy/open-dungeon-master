@@ -33,6 +33,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { extraTabsShown, subscribeExtraTabs } from "@/lib/dm/extra-tabs";
 import { JOIN_NOTE_PREFIX, latestUnintroducedJoin } from "@/lib/campaign-types";
 import { composerLimit, textLength } from "@/lib/text-limits";
 import type { TourEnd } from "@/lib/tours/account-logic";
@@ -484,6 +485,8 @@ export function SessionView({
   // Lead prompt: a newcomer's join note the DM has not narrated past yet.
   const joinNotice = latestUnintroducedJoin(messages);
   const showJoinBanner = steersStory && joinNotice !== null && dismissedJoinNotice !== joinNotice.id;
+  // Lead, Notes and Context stay out of the bar until Setup asks for them.
+  const extraTabs = useSyncExternalStore(subscribeExtraTabs, extraTabsShown, () => false);
   const panelTabs = useMemo(
     () =>
       buildPanelTabs({
@@ -493,8 +496,9 @@ export function SessionView({
         secretStory: caps.secretStory,
         adjudicates: caps.adjudicates,
         isLead,
+        tidy: !extraTabs,
       }),
-    [state.battleMap, campaign, caps.secretStory, caps.adjudicates, isLead],
+    [state.battleMap, campaign, caps.secretStory, caps.adjudicates, isLead, extraTabs],
   );
   // The table's arrangement for this seat (client issue 46,
   // src/lib/table-layout.ts): which side-panel tabs have a pane of their

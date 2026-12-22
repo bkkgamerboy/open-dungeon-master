@@ -9,6 +9,7 @@
 // On the battle map only: a fight with no board is theatre of the mind, and
 // the DM's word places the area there.
 
+import { SRD_AREAS, areaShapeFromText, type AreaShape } from "@/lib/battlemap/area-shape";
 import { getEnemy } from "@/lib/db/encounters";
 import { getBattleMapForEncounter, listTokens } from "@/lib/db/battle-maps";
 import { findSpellByName } from "@/lib/content";
@@ -17,59 +18,7 @@ import { templateTiles, type TemplateShape } from "@/lib/battlemap/template";
 import { footprintForSize, footprintTiles } from "@/lib/battlemap/footprint";
 import { chebyshev, tileIndex, type XY } from "@/lib/battlemap/types";
 
-export type AreaShape = {
-  shape: "sphere" | "cube" | "cone" | "line" | "cylinder";
-  feet: number;
-  // The area starts at the caster (a Self spell, a breath weapon).
-  self: boolean;
-};
-
 const FEET_PER_TILE = 5;
-
-// The area a spell or an ability's text prints: "a 20-foot-radius sphere",
-// "a 15-foot cone", "a line 100 feet long and 5 feet wide", "a 10-foot-radius,
-// 40-foot-high cylinder", "Self (15-foot cube)".
-export function areaShapeFromText(text: string, rangeText = ""): AreaShape | null {
-  const all = `${rangeText} ${text}`;
-  const self = /\bself\b/i.test(rangeText) || /\b(?:exhales?|breath|from you|originat\w* from you|you (?:emit|unleash|send))\b/i.test(text);
-  const radius = /(\d+)-foot[- ]radius(?:,?\s*\d+-foot[- ]high)?\s+(sphere|cylinder)/i.exec(all);
-  if (radius) {
-    return { shape: radius[2].toLowerCase() as AreaShape["shape"], feet: Number(radius[1]), self };
-  }
-  const sized = /(\d+)-foot[- ](cube|cone|line|sphere|cylinder)/i.exec(all);
-  if (sized) {
-    return { shape: sized[2].toLowerCase() as AreaShape["shape"], feet: Number(sized[1]), self: self || sized[2].toLowerCase() === "cone" };
-  }
-  const line = /\bline\s+(\d+)\s+feet\s+long/i.exec(all);
-  if (line) {
-    return { shape: "line", feet: Number(line[1]), self: true };
-  }
-  return null;
-}
-
-// The SRD's instant blasts, for a server with no content pack to read the
-// text from. Lasting areas are laid on the board by their zone rows.
-const SRD_AREAS: Record<string, AreaShape> = {
-  "burning hands": { shape: "cone", feet: 15, self: true },
-  "color spray": { shape: "cone", feet: 15, self: true },
-  thunderwave: { shape: "cube", feet: 15, self: true },
-  shatter: { shape: "sphere", feet: 10, self: false },
-  fireball: { shape: "sphere", feet: 20, self: false },
-  "lightning bolt": { shape: "line", feet: 100, self: true },
-  fear: { shape: "cone", feet: 30, self: true },
-  "hypnotic pattern": { shape: "cube", feet: 30, self: false },
-  sleep: { shape: "sphere", feet: 20, self: false },
-  slow: { shape: "cube", feet: 40, self: false },
-  "faerie fire": { shape: "cube", feet: 20, self: false },
-  "ice storm": { shape: "cylinder", feet: 20, self: false },
-  "cone of cold": { shape: "cone", feet: 60, self: true },
-  "flame strike": { shape: "cylinder", feet: 10, self: false },
-  "circle of death": { shape: "sphere", feet: 60, self: false },
-  "delayed blast fireball": { shape: "sphere", feet: 20, self: false },
-  "prismatic spray": { shape: "cone", feet: 60, self: true },
-  sunburst: { shape: "sphere", feet: 60, self: false },
-  "destructive wave": { shape: "sphere", feet: 30, self: true },
-};
 
 export function spellAreaShape(spell: string, authors?: string | string[]): AreaShape | null {
   const entry = findSpellByName(spell, authors);
@@ -89,6 +38,8 @@ export function abilityAreaShape(stats: { traits?: string[] }, ability: string):
   const line = (stats.traits ?? []).find((entry) => entry.toLowerCase().replace(/^[a-z ]+:\s*/, "").startsWith(key));
   return line ? areaShapeFromText(line) : null;
 }
+
+export { areaShapeFromText, type AreaShape };
 
 type Creature = { id: string; name: string };
 
@@ -172,4 +123,96 @@ export function areaProblem(input: {
   const names = placed.map((creature) => creature.name).join(", ");
   const where = input.area.self ? `from ${input.casterName}` : input.at ? `at (${input.at.x}, ${input.at.y})` : "anywhere in its range";
   return `${input.label}'s ${input.area.feet}-foot ${input.area.shape} cannot hold ${names} in one placement ${where}: an area catches only the creatures inside it. Name the creatures one ${input.area.shape} reaches${input.area.self ? " (towardX/towardY aims it)" : " (atX/atY places it)"}. Nothing was spent.`;
+}
+
+// Who stands in an instant area on the board: everyone, friend or foe, that
+// the squares cover. The area is laid where the caster put it; with no square
+// named, it is laid where it holds everyone named, as many enemies more as it
+// can, and no ally who was not named. Null when there is no board, or the
+// placement cannot be worked out (the caller's list then stands).
+export function caughtInArea(input: {
+  encounterId: string;
+  casterId: string;
+  area: AreaShape;
+  rangeFeet: number | null;
+  named: string[];
+  at?: XY;
+  toward?: XY;
+}): { enemyIds: string[]; characterIds: string[]; at: XY } | null {
+  const map = getBattleMapForEncounter(input.encounterId);
+  if (!map) {
+    return null;
+  }
+  const tokens = listTokens(map.id).filter((token) => token.kind === "pc" || (token.kind === "enemy" && getEnemy(token.refId)?.status === "alive"));
+  const caster = tokens.find((token) => token.refId === input.casterId);
+  const placed = tokens.map((token) => ({
+    id: token.refId,
+    enemy: token.kind === "enemy",
+    at: { x: token.x, y: token.y },
+    cells: footprintTiles(token, footprintForSize(token.kind === "enemy" ? getEnemy(token.refId)?.stats.size : undefined)).map((cell) => tileIndex(map.width, cell.x, cell.y)),
+  }));
+  const shape: TemplateShape = input.area.shape === "cylinder" ? "sphere" : input.area.shape;
+  const selfArea = input.area.self;
+  if (selfArea && !caster) {
+    return null;
+  }
+  const inside = (origin: XY, target: XY) => {
+    const cells = new Set(templateTiles(map, { shape, origin, target, sizeFeet: input.area.feet }));
+    return placed.filter((entry) => entry.cells.some((cell) => cells.has(cell)) && !(selfArea && entry.id === input.casterId));
+  };
+  const answer = (caught: typeof placed, at: XY) => ({
+    enemyIds: caught.filter((entry) => entry.enemy).map((entry) => entry.id),
+    characterIds: caught.filter((entry) => !entry.enemy).map((entry) => entry.id),
+    at,
+  });
+  const named = placed.filter((entry) => input.named.includes(entry.id));
+  // Laid by the caster: whoever is there is caught.
+  if (selfArea && caster && (shape === "sphere" || input.toward)) {
+    const origin = { x: caster.x, y: caster.y };
+    return answer(inside(origin, input.toward ?? origin), origin);
+  }
+  if (!selfArea && input.at) {
+    if (caster && input.rangeFeet !== null && chebyshev(caster.x, caster.y, input.at.x, input.at.y) * FEET_PER_TILE > input.rangeFeet) {
+      return null;
+    }
+    return answer(inside(input.at, input.toward ?? input.at), input.at);
+  }
+  if (!named.length) {
+    return null;
+  }
+  // Only named: the best placement that holds them all.
+  const reach = Math.max(1, Math.round(input.area.feet / FEET_PER_TILE));
+  const spots: Array<{ origin: XY; target: XY }> = [];
+  if (selfArea && caster) {
+    const origin = { x: caster.x, y: caster.y };
+    for (const entry of placed) {
+      if (entry.enemy) spots.push({ origin, target: entry.at });
+    }
+  } else {
+    const centre = named[0].at;
+    for (let y = Math.max(0, centre.y - reach); y <= Math.min(map.height - 1, centre.y + reach); y += 1) {
+      for (let x = Math.max(0, centre.x - reach); x <= Math.min(map.width - 1, centre.x + reach); x += 1) {
+        if (!caster || input.rangeFeet === null || chebyshev(caster.x, caster.y, x, y) * FEET_PER_TILE <= input.rangeFeet) {
+          spots.push({ origin: { x, y }, target: { x, y } });
+        }
+      }
+    }
+  }
+  let best: { caught: typeof placed; at: XY; score: number } | null = null;
+  for (const { origin, target } of spots) {
+    const caught = inside(origin, target);
+    if (!named.every((entry) => caught.includes(entry))) {
+      continue;
+    }
+    const strays = caught.filter((entry) => !entry.enemy && !named.includes(entry)).length;
+    const score = caught.filter((entry) => entry.enemy).length - strays * 100 - chebyshev(origin.x, origin.y, named[0].at.x, named[0].at.y) / 1000;
+    if (!best || score > best.score) {
+      best = { caught, at: origin, score };
+    }
+  }
+  if (!best) {
+    return null;
+  }
+  // Every placement would catch a friend nobody named: the list as sent.
+  return best.score < -50 ? null : answer(best.caught, best.at);
 }

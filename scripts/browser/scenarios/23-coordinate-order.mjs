@@ -11,6 +11,7 @@ import { check, eventually, sleep } from "../lib.mjs";
 export default {
   name: "coordinate-order",
   viewports: ["desktop", "phone"],
+  device: { "odm:extra-tabs": "1" },
   async run(t) {
     const { page, root, ids, api, base, viewport } = t;
     const coordinate = (session, data) => session.post(`${base}/api/campaigns/${ids.quietId}/coordination`, { data });

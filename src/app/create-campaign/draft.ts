@@ -1,3 +1,4 @@
+import type { DraftHero } from "@/app/create-campaign/HeroPicker";
 import type { CampaignDifficulty } from "@/lib/campaign-types";
 import type { LoreDraft } from "@/app/WorldSetupFields";
 import { EMPTY_SELECTION, type ImportSelection } from "@/app/workshop/ContentImportPicker";
@@ -74,6 +75,8 @@ export type CampaignDraft = {
   loreDrafts: LoreDraft[];
   // Prep built in a workshop, brought in right after the row exists.
   contentImport: ImportSelection;
+  // Library heroes seated as the campaign is made (HeroPicker.tsx).
+  heroes: DraftHero[];
   companions: GameSettings["companions"];
   // How characters are built at this table: hit points per level and what a
   // new hero starts with (src/lib/srd/hit-points.ts, starting-wealth.ts).
@@ -144,6 +147,7 @@ export const DEFAULT_DRAFT: CampaignDraft = {
   houseRules: "",
   loreDrafts: [],
   contentImport: EMPTY_SELECTION,
+  heroes: [],
   companions: "auto",
   hpMethod: "average",
   startingWealth: "equipment",

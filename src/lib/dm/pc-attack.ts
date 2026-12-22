@@ -61,7 +61,7 @@ export const pcAttackTool: ToolDef = {
   function: {
     name: "pc_attack",
     description:
-      "Resolve a player character's attack on an enemy. The server derives their attack bonus and damage from their sheet, rolls to-hit against the enemy's real AC, applies damage on a hit, and reports the outcome for you to narrate. Call it for EVERY weapon attack and attack-roll spell a player makes; never adjudicate a player's attack yourself. Off their own turn a character attacks only with a readied attack or spell, or Giant Killer's reaction against a Large or larger creature within 5 feet that just attacked them; the server checks which and spends the reaction.",
+      "Resolve a player character's attack on an enemy. The server derives their attack bonus and damage from their sheet, rolls to-hit against the enemy's real AC, applies damage on a hit, and reports the outcome for you to narrate. Call it ONCE for a weapon attack: every attack of the character's Attack action (Extra Attack) is rolled in that one call and the result lists each. Attack-roll spells take one call per attack roll. Never adjudicate a player's attack yourself. Off their own turn a character attacks only with a readied attack or spell, or Giant Killer's reaction against a Large or larger creature within 5 feet that just attacked them; the server checks which and spends the reaction.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -178,6 +178,11 @@ export const pcAttackTool: ToolDef = {
           type: "boolean",
           description:
             "They swing a versatile weapon in both hands (bigger damage die). Ignore for other weapons. Not for an off-hand attack.",
+        },
+        onlyOne: {
+          type: "boolean",
+          description:
+            "True only when the player asks to make a single attack and hold the rest, or splits their attacks between targets (then one call per target).",
         },
         offHand: {
           type: "boolean",

@@ -57,3 +57,28 @@ export function pactLevelFor(sheet: Caster, facts: SpellFacts, names: Set<string
   }
   return own;
 }
+
+// Mystic Arcanum (warlock 11, 13, 15, 17): one spell each of 6th to 9th
+// level, cast once a day with no slot. The level of the arcanum this spell is
+// cast through, or null when it is not one: not a warlock high enough, or a
+// sheet with real slots of that level (a multiclass caster's).
+const ARCANUM_AT: Record<number, number> = { 6: 11, 7: 13, 8: 15, 9: 17 };
+
+export const arcanumCounter = (level: number) => `mystic_arcanum_${level}`;
+
+export function arcanumLevel(
+  sheet: Pick<CharacterSheet, "class" | "classes" | "level" | "spellcasting">,
+  facts: SpellFacts | null,
+  named: number | undefined,
+): number | null {
+  const level = facts?.level ?? 0;
+  if (level < 6 || (named !== undefined && named > level) || (sheet.spellcasting?.slots[String(level)]?.max ?? 0) > 0) {
+    return null;
+  }
+  const warlock = sheet.classes?.length
+    ? (sheet.classes.find((entry) => entry.id.trim().toLowerCase() === "warlock")?.level ?? 0)
+    : sheet.class.trim().toLowerCase() === "warlock"
+      ? sheet.level
+      : 0;
+  return warlock >= ARCANUM_AT[level] ? level : null;
+}

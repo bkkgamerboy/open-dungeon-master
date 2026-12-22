@@ -41,6 +41,7 @@ import { approachTarget, spendEnemyAction, standUpIfProne } from "@/lib/dm/enemy
 import { blowByType, resolveOnHit } from "@/lib/dm/enemy-hit";
 import { charmedBy, enemyAttackProfile, plannedSwings, swingMode, type EnemyAttackProfile } from "@/lib/dm/enemy-profile";
 import { publishFx, tokenPosition } from "@/lib/dm/fx";
+import { enemyFlies, groundedProfile, heroAloft, targetProblem } from "@/lib/dm/enemy-targeting";
 import { hasTrait } from "@/lib/dm/monster-abilities";
 import { applyDmMutation } from "@/lib/dm/mutations";
 import { enemySwingOdds, hasFeatureNamed } from "@/lib/dm/enemy-swing-odds";
@@ -126,6 +127,12 @@ export function handleEnemyAttack(
   if (!target) {
     return { error: "Unknown targetCharacterId; use one from GAME STATE." };
   }
+  // The fallen are left alone, the unseen are not singled out, and the pack
+  // spreads (src/lib/dm/enemy-targeting.ts).
+  const misplaced = targetProblem(campaign, turn, encounter, found, target, "attack");
+  if (misplaced) {
+    return { error: misplaced };
+  }
   // SRD 5.1, Charmed: a charmed creature cannot attack its charmer.
   if (charmedBy(found.conditions, found.conditionMeta, target.id)) {
     return {
@@ -152,9 +159,30 @@ export function handleEnemyAttack(
   if (!attacks.length) {
     return { error: `${found.displayName} has no usable attacks; narrate a different action.` };
   }
+  // A hero in the air is past a 5-foot blow from the ground: the enemy uses
+  // what does get there (a bow, a long reach), or looks elsewhere.
+  const profileOf = (attack: EnemyAttack) => enemyAttackProfile(attack, found.stats.traits ?? []);
+  const aloft = !enemyFlies(found) && heroAloft(encounter.id, target.id);
+  const lands = (attack: EnemyAttack) => {
+    const profile = groundedProfile(profileOf(attack));
+    return profile.melee || profile.ranged;
+  };
+  let wanted = args.attack;
+  if (aloft && !plannedSwings(found.stats, attacks, wanted, {}).some(lands)) {
+    const other = attacks.find(lands);
+    if (!other) {
+      return {
+        error: `${target.name} is in the air, out of reach of ${found.displayName}, which has no flying speed, no long reach and no ranged attack. It picks someone on the ground, or takes another action. Nothing was spent.`,
+      };
+    }
+    wanted = other.name;
+  }
   const single = takeLegendaryStrike(campaign.id, found.id);
-  const planned = plannedSwings(found.stats, attacks, args.attack, { single });
-  const profiles = planned.map((attack) => enemyAttackProfile(attack, found.stats.traits ?? []));
+  let planned = plannedSwings(found.stats, attacks, wanted, { single }).filter((attack) => !aloft || lands(attack));
+  if (!planned.length) {
+    planned = attacks.filter(lands).slice(0, 1);
+  }
+  const profiles = planned.map((attack) => (aloft ? groundedProfile(profileOf(attack)) : profileOf(attack)));
   // Antilife Shell: no melee reaches through it (zone-rules.ts).
   const shell = leadProfile(profiles).melee ? reachThroughProblem(encounter.id, found.id, target.id, found.stats.type, found.displayName) : null;
   if (shell) {
