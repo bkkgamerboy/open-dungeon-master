@@ -27,6 +27,10 @@ export default {
     await eventually(() => show.count(), { timeoutMs: 30_000, label: "the arrow that opens the hand" });
     await t.tap(show);
     await eventually(() => hand.locator(".hand-card").count(), { timeoutMs: 30_000, label: "the Hand's cards" });
+    // A player's first hand comes with its two-ways help over the cards.
+    await sleep(1_500);
+    const help = hand.getByRole("button", { name: /^Got it$/ });
+    if (await help.count()) await t.tap(help);
 
     // The board keeps its own round line; the banner was in the desk.
     const desk = page.locator(`${root}form.session-desk`).locator("visible=true").first();
