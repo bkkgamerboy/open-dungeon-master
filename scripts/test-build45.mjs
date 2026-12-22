@@ -245,7 +245,7 @@ await test("A second long rest inside the day is refused with the wait, and no t
   assert.equal(getClock(world.campaignId).instant, before);
 });
 
-await test("The vault opens anywhere and follows its owner; the pack, purse and animals come along; a town box empties into it", async () => {
+await test("The vault opens anywhere and follows its heroes; the pack, purse and animals come along; a town box empties into it", async () => {
   const party = await import("../src/lib/db/party.ts");
   const { createCampaign } = await import("../src/lib/db/campaigns.ts");
   const { getDatabase } = await import("../src/lib/db/core.ts");
@@ -262,7 +262,10 @@ await test("The vault opens anywhere and follows its owner; the pack, purse and 
   assert.ok(!("error" in stored), stored.error);
   assert.match(stored.message, /party vault/);
   const next = createCampaign(owner, { title: "Next", description: "", theme: "", maxPlayers: 1, startingLevel: 18, difficulty: "normal" });
-  party.carrySharedPack(next.id, owner);
+  // Bruce in the lobby shows whose campaign it is (build 46).
+  const { startParty } = await import("../src/lib/db/party-identity.ts");
+  startParty(next.id);
+  party.seatInParty(next.id, { libraryCharacterId: null, name: "Bruce" });
   const there = party.getParty(next.id);
   assert.deepEqual(there.storage[0].inventory.map((item) => item.name).sort(), ["Dragon Scales", "Sun Blade"]);
   assert.equal(there.storage[0].copper, 500);

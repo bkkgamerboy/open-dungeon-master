@@ -37,6 +37,7 @@ import { startingKitFor } from "@/lib/srd/starting-kit";
 import { legalCompanionSheet } from "@/lib/dm/companion-level";
 import { queueCompanionPortrait } from "@/lib/portrait";
 import { settingClassIds } from "@/lib/classes";
+import { SRD_CLASSES } from "@/lib/srd";
 import { TOLD_GENDER_HELP, TOLD_GENDERS, toldGender } from "@/lib/gender";
 import { presetFor, packFor } from "@/lib/worlds/preset";
 import { packIds } from "@/lib/worlds/reskin-logic";
@@ -130,7 +131,7 @@ export function companionTools(campaign: Campaign): ToolDef[] {
     packClassIds(campaign.gameSettings),
   );
   const classDescription = classIds.length
-    ? `Class id from this world's catalog. Only these belong in this setting: ${classIds.join(", ")}. Anything else is refused.`
+    ? `Class id. These suit this setting best: ${classIds.join(", ")}. Any standard class (${SRD_CLASSES.map((entry) => entry.id).join(", ")}) is allowed too: when the players ask for one, use it and fit it to the world.`
     : "Class id from this world's catalog ('fighter', 'cleric').";
   const raceDescription = preset.companionRaces.length
     ? `SRD race id. ${preset.raceHint} Allowed here: ${preset.companionRaces.join(", ")} (anything else becomes human).`
@@ -279,15 +280,16 @@ export function handleAddCompanion(
       error: `Unknown class "${args.class}". Use a class id from this world's catalog (e.g. fighter, cleric, rogue, wizard).`,
     };
   }
-  // Off-genre classes are refused outright: a high-fantasy paladin walking
-  // into a cyberpunk campaign breaks the world harder than a retry costs.
-  const allowedClasses = settingClassIds(
+  // A standard class walks into any world (build 46): the classes a setting
+  // names are the ones to reach for first, not a gate. Only a class written
+  // for some other genre (a netrunner in a castle) is still turned away.
+  const settingClasses = settingClassIds(
     campaign.gameSettings.genre,
     packClassIds(campaign.gameSettings),
   );
-  if (allowedClasses.length && !allowedClasses.includes(klass.id)) {
+  if (settingClasses.length && !settingClasses.includes(klass.id) && !SRD_CLASSES.some((entry) => entry.id === klass.id)) {
     return {
-      error: `${klass.name} does not belong in this world (${preset.name}). Call add_companion again with one of: ${allowedClasses.join(", ")}.`,
+      error: `${klass.name} does not belong in this world (${preset.name}). Call add_companion again with one of: ${settingClasses.join(", ")}, or any standard class (${SRD_CLASSES.map((entry) => entry.id).join(", ")}).`,
     };
   }
 

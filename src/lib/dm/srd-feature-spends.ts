@@ -148,8 +148,8 @@ function quiveringPalm(campaign: Campaign, turnId: string, sheet: CharacterSheet
   const turn = getDmTurn(turnId);
   // The damage path wants the DM turn; off one, the aura path lands it.
   const applied = turn
-    ? applyEnemyDamage(campaign, turn, encounter, live, amount, sheets, new Map(sheets.map((entry) => [entry.id, entry])), save.success ? "necrotic" : undefined)
-    : { applied: hurtEnemy(campaign, encounter, live, amount, save.success ? "necrotic" : "", "Quivering Palm") };
+    ? applyEnemyDamage(campaign, turn, encounter, live, amount, sheets, new Map(sheets.map((entry) => [entry.id, entry])), save.success ? "necrotic" : undefined, { creditTo: sheet.id })
+    : { applied: hurtEnemy(campaign, encounter, live, amount, save.success ? "necrotic" : "", "Quivering Palm", sheet.id) };
   publishEncounter(campaign.id);
   return {
     ok: true,

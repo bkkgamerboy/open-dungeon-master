@@ -1,5 +1,6 @@
 import { getDatabase, parseJson } from "@/lib/db/core";
 import { repairedWeight } from "@/lib/content/item-weights";
+import { heroJoins, partyIdOf } from "@/lib/db/party-identity";
 import { keepVault, withVault } from "@/lib/db/party-vault";
 import { normalizeParty, type PartyState } from "@/lib/dm/party-logic";
 
@@ -19,7 +20,7 @@ export function getParty(campaignId: string): PartyState {
 
 // The stored column read into a party, here and on every Campaign
 // (src/lib/db/campaigns.ts), so both read the same value.
-// (src/lib/db/campaigns.ts) with the owner's vault among its boxes
+// (src/lib/db/campaigns.ts) with the party's vault among its boxes
 // (src/lib/db/party-vault.ts).
 export function partyFromJson(json: string, campaignId: string): PartyState {
   return withVault(campaignId, withRepairedWeights(normalizeParty(parseJson(json, null))));
@@ -63,16 +64,21 @@ export function updateParty(
   return next;
 }
 
-// What the party shares goes on with it into a new campaign: the shared pack,
-// the common purse and the pack animals of the owner's last one that had any.
-// (The vault needs no carrying: it is the owner's.) The old campaign keeps
-// its own record, so opening it again finds it as it was left.
-export function carrySharedPack(campaignId: string, ownerUserId: string): void {
+// A hero sits down at a new campaign. When they show it to be an older party's
+// next one, what that party shares comes along: the pack, the common purse and
+// the pack animals of its last campaign that had any. (The vault needs no
+// carrying: it is the party's.) The old campaign keeps its own record, so
+// opening it again finds it as it was left.
+export function seatInParty(campaignId: string, hero: { libraryCharacterId: string | null; name: string }): void {
+  if (!heroJoins(campaignId, hero)) {
+    return;
+  }
   const rows = getDatabase()
     .prepare(
-      `SELECT id, party_json FROM campaigns WHERE owner_user_id = ? AND id <> ? AND kind = 'campaign' ORDER BY updated_at DESC, rowid DESC LIMIT 20`,
+      `SELECT c.id, c.party_json FROM campaigns c JOIN campaign_parties p ON p.campaign_id = c.id
+       WHERE p.party_id = ? AND c.id <> ? AND c.kind = 'campaign' ORDER BY c.updated_at DESC, c.rowid DESC LIMIT 20`,
     )
-    .all(ownerUserId, campaignId) as Array<{ id: string; party_json: string | null }>;
+    .all(partyIdOf(campaignId), campaignId) as Array<{ id: string; party_json: string | null }>;
   for (const row of rows) {
     const last = partyFromJson(row.party_json ?? "", row.id);
     if (!last.inventory.length && !last.copper && !last.packAnimals.length) {
@@ -82,7 +88,7 @@ export function carrySharedPack(campaignId: string, ownerUserId: string): void {
       ...current,
       inventory: last.inventory,
       copper: last.copper,
-      packAnimals: last.packAnimals.map((animal) => ({ ...animal, hp: animal.maxHp })),
+      packAnimals: last.packAnimals.length ? last.packAnimals.map((animal) => ({ ...animal, hp: animal.maxHp })) : current.packAnimals,
       animalsLeftAt: null,
     }));
     return;

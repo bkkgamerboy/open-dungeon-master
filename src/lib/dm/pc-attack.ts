@@ -1,3 +1,4 @@
+import { settleFloatingWeapon } from "@/lib/dm/floating-weapon";
 import { spendFeatureUse } from "@/lib/dm/attack-onhit";
 import { z } from "zod";
 import { revealOnAct } from "@/lib/dm/reveal";
@@ -447,6 +448,10 @@ function spendPcAttack(plan: AttackPlan) {
   }
   markAttackOptions(plan);
   writeMarks(campaign.id, sheet.id, plan.marks.assign);
+  // Last, over every condition the spends above rewrote.
+  if (plan.floating) {
+    settleFloatingWeapon(encounter.id, sheet.id, plan.floating);
+  }
   // The target's one-shot conditions this roll uses up (Guiding Bolt).
   if (plan.targetSpent.length) {
     const target = getEnemy(plan.enemy.id);

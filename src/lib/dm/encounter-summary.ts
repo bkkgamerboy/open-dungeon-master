@@ -39,6 +39,9 @@ export function computeEncounterSummary(input: {
   sheets: Array<{ id: string; name: string }>;
   rolls: SummaryRoll[];
   audits: SummaryAudit[];
+  // Damage no stamped roll carries, by character: spells with a save, areas,
+  // auras (src/lib/db/fight-damage.ts).
+  credited?: Record<string, number>;
 }): EncounterSummary {
   const lines = new Map<string, FighterLine>(
     input.sheets.map((sheet) => [sheet.id, { characterId: sheet.id, name: sheet.name, dealt: 0, taken: 0, healed: 0, nat20s: 0, nat1s: 0 }]),
@@ -59,6 +62,12 @@ export function computeEncounterSummary(input: {
       line.nat20s += 1;
     } else if (roll.crit === "nat1") {
       line.nat1s += 1;
+    }
+  }
+  for (const [characterId, amount] of Object.entries(input.credited ?? {})) {
+    const line = lines.get(characterId);
+    if (line) {
+      line.dealt += Math.max(0, amount);
     }
   }
   for (const audit of input.audits) {
@@ -87,10 +96,9 @@ export function computeEncounterSummary(input: {
     }),
     { dealt: 0, taken: 0, healed: 0, nat20s: 0, nat1s: 0 },
   );
-  // The fighters' lines read the weapon dice the server applied as rolled. A
-  // spell's card shows its dice before the save, an area's one roll lands on
-  // many, a pet has its own: those are on nobody's line, so the total never
-  // reads less than the enemies actually lost.
+  // The fighters' lines hold their weapon dice as rolled and their spells as
+  // they landed. A trap, a fall or a pet is on nobody's line, so the total
+  // never reads less than the enemies actually lost.
   const lost = input.enemies.reduce(
     (sum, enemy) => sum + (enemy.maxHp === undefined || enemy.currentHp === undefined ? 0 : Math.max(0, enemy.maxHp - Math.max(0, enemy.currentHp))),
     0,

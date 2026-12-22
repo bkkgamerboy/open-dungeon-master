@@ -58,6 +58,9 @@ export type ConditionMeta = {
   // Hunter's Mark and Hex: the enemyId of the marked creature, the only one
   // the extra die rides against.
   quarry?: string;
+  // Spiritual Weapon: the square it hangs over, on which fight's map
+  // (floating-weapon.ts).
+  floatsAt?: { x: number; y: number; encounterId: string };
   // Flesh to Stone: the saves counted at the ends of the creature's turns
   // (src/lib/dm/spell-turn-end.ts).
   tally?: { passed: number; failed: number };

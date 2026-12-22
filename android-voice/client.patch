@@ -1989,3 +1989,53 @@ index 0623f0f..da07022 100644
 -- 
 2.43.0
 
+
+From 967f8089eb66353b903d7dccb5994bfa2573d343 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 17:58:29 +0700
+Subject: [PATCH] The phone app's page may fetch the files it builds
+
+An export is a blob: the page reads back with fetch before the share sheet
+opens. connect-src did not list blob:, so the policy refused it and every
+character export and sheet PDF ended in "Failed to fetch".
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+---
+ mobile/src/index.html     |  2 +-
+ tests/host-fetch.test.mjs | 10 ++++++++++
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/mobile/src/index.html b/mobile/src/index.html
+index e974ecb..dede266 100644
+--- a/mobile/src/index.html
++++ b/mobile/src/index.html
+@@ -8,7 +8,7 @@
+        allowed because Capacitor injects its native bridge into this page
+        as an inline script. -->
+   <meta http-equiv="Content-Security-Policy"
+-        content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; connect-src 'self' https: http: ws: wss:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
++        content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; connect-src 'self' blob: https: http: ws: wss:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+   <meta name="viewport"
+         content="width=device-width, initial-scale=1, viewport-fit=cover">
+   <meta name="theme-color" content="#0a0817">
+diff --git a/tests/host-fetch.test.mjs b/tests/host-fetch.test.mjs
+index 48ed614..6004060 100644
+--- a/tests/host-fetch.test.mjs
++++ b/tests/host-fetch.test.mjs
+@@ -34,3 +34,13 @@ test("a Request made by the page resolves to a host path", () => {
+   const elsewhere = new globalThis.Request("https://example.com/api/x");
+   assert.equal(hostRelativePath(elsewhere.url, "https://localhost/index.html"), null);
+ });
++
++// The page reads such a file back with fetch before it hands it to the phone's
++// share sheet, and its own content policy must let it: without blob: in
++// connect-src every export ended in "Failed to fetch".
++test("the phone app's page may fetch the files it builds", async () => {
++  const { readFile } = await import("node:fs/promises");
++  const page = await readFile(new URL("../mobile/src/index.html", import.meta.url), "utf8");
++  const connect = /connect-src ([^;"]*)/.exec(page)?.[1].split(/\s+/) ?? [];
++  assert.ok(connect.includes("blob:"), `connect-src is: ${connect.join(" ")}`);
++});
+-- 
+2.43.0
+

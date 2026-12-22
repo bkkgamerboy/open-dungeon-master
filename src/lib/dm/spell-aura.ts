@@ -18,6 +18,7 @@
 // clock path must not import enemy-damage.ts, which imports it): the
 // resistances, a concentration save, death and the token all follow here.
 
+import { creditDamage } from "@/lib/db/fight-damage";
 import { sheetSpellAuthors } from "@/lib/dm/spell-authors";
 import { dmRoll, rollCard, sheetAttacker } from "@/lib/dm/roll-card";
 import type { Campaign } from "@/lib/db/campaigns";
@@ -43,7 +44,8 @@ const FEET_PER_TILE = 5;
 
 // Damage from a running spell landing on an enemy: its resistances, the
 // hit points, a concentration save, and death. Returns the line for the table.
-export function hurtEnemy(campaign: Campaign, encounter: Encounter, enemy: EncounterEnemy, amount: number, type: string, why: string): string {
+// `by` is the character it is credited to on the after-fight card.
+export function hurtEnemy(campaign: Campaign, encounter: Encounter, enemy: EncounterEnemy, amount: number, type: string, why: string, by: string | null = null): string {
   const adjusted = damageAdjust(amount, type, enemy.stats.resist, enemy.stats.immune, enemy.stats.vulnerable, {
     magical: true,
     resistAll: resistsAllDamage(enemy.conditions),
@@ -59,8 +61,9 @@ export function hurtEnemy(campaign: Campaign, encounter: Encounter, enemy: Encou
     const reverted = getEnemy(enemy.id);
     const excess = adjusted.amount - enemy.currentHp;
     const line = `${enemy.displayName}'s ${own.form} form drops to 0 hit points from ${why} and its own form returns.`;
-    return reverted && excess > 0 ? `${line} ${hurtEnemy(campaign, encounter, reverted, excess, "", why)}` : line;
+    return reverted && excess > 0 ? `${line} ${hurtEnemy(campaign, encounter, reverted, excess, "", why, by)}` : line;
   }
+  creditDamage(encounter.id, by, adjusted.amount);
   const hp = Math.max(0, enemy.currentHp - adjusted.amount);
   patchEnemyHp(enemy.id, hp, hp <= 0 ? "dead" : "alive");
   if (enemy.concentration) {
@@ -121,7 +124,7 @@ function auraHits(campaign: Campaign, encounter: Encounter, enemy: EncounterEnem
         `${live.displayName} starts its turn in ${caster.name}'s ${aura.name}: ${ring.save.toUpperCase()} save ${save.success ? "made" : "failed"} (DC ${dc}).`,
       );
       if (amount > 0) {
-        lines.push(hurtEnemy(campaign, encounter, live, amount, ring.type, aura.name));
+        lines.push(hurtEnemy(campaign, encounter, live, amount, ring.type, aura.name, caster.id));
       }
     }
   }
@@ -156,7 +159,7 @@ function turnStartDamage(campaign: Campaign, encounter: Encounter, enemy: Encoun
     if (hurt.noSave) {
       const slot = entry.slotLevel ?? hurt.baseLevel;
       const dice = hurt.perSlotLevel ? addDice(hurt.dice, hurt.perSlotLevel, Math.max(0, slot - hurt.baseLevel)) : hurt.dice;
-      lines.push(hurtEnemy(campaign, encounter, live, rollCard(campaign, null, caster.id, "damage", rollAgainst(resolved.name, live.displayName), dice, sheetAttacker(caster)).total, hurt.type, resolved.name));
+      lines.push(hurtEnemy(campaign, encounter, live, rollCard(campaign, null, caster.id, "damage", rollAgainst(resolved.name, live.displayName), dice, sheetAttacker(caster)).total, hurt.type, resolved.name, caster.id));
       continue;
     }
     const dc = spellSaveDcFor(caster, resolved.name) ?? 13;
@@ -176,7 +179,7 @@ function turnStartDamage(campaign: Campaign, encounter: Encounter, enemy: Encoun
     }
     const slot = entry.slotLevel ?? hurt.baseLevel;
     const dice = hurt.perSlotLevel ? addDice(hurt.dice, hurt.perSlotLevel, Math.max(0, slot - hurt.baseLevel)) : hurt.dice;
-    lines.push(hurtEnemy(campaign, encounter, live, rollCard(campaign, null, caster.id, "damage", rollAgainst(resolved.name, live.displayName), dice, sheetAttacker(caster)).total, hurt.type, resolved.name));
+    lines.push(hurtEnemy(campaign, encounter, live, rollCard(campaign, null, caster.id, "damage", rollAgainst(resolved.name, live.displayName), dice, sheetAttacker(caster)).total, hurt.type, resolved.name, caster.id));
   }
 }
 

@@ -160,7 +160,7 @@ function strike(
       dealt = failed ? rolled : Math.floor(rolled / 2);
       if (dealt > 0) {
         const before = enemy.currentHp;
-        lines.push(hurtEnemy(campaign, encounter, enemy, dealt, trigger.type ?? "force", why));
+        lines.push(hurtEnemy(campaign, encounter, enemy, dealt, trigger.type ?? "force", why, zone.casterKind === "pc" ? zone.casterId : null));
         dealt = Math.max(0, before - (getEnemy(enemy.id)?.currentHp ?? before));
       }
     }

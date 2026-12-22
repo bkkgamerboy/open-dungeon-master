@@ -11,6 +11,7 @@ import { mergeAdvantage } from "@/lib/dm/condition-logic";
 import { coverFeatName, damageShakesConcentration, elementalAdeptApplies, floorDamageDice, hasSkulker, polearmButtDamage, powerAttackFeat, shotIgnoresCover, shotIgnoresLongRange, spellIgnoresCover, stunningSniperApplies } from "@/lib/srd/feat-combat";
 import { underwaterRangeProblem } from "@/lib/dm/underwater";
 import type { Campaign } from "@/lib/db/campaigns";
+import { planFloatingStrike, type FloatingStrike } from "@/lib/dm/floating-weapon";
 import type { DmTurn } from "@/lib/db/dm-turns";
 import { listEnemies, type Encounter, type EncounterEnemy } from "@/lib/db/encounters";
 import type { Advantage } from "@/lib/dice";
@@ -108,6 +109,8 @@ export type AttackPlan = {
   // The features and effects that ride this attack beyond its damage
   // (src/lib/dm/attack-features.ts, attack-onhit.ts).
   extras: AttackExtras;
+  // Where a floating weapon strikes from, settled as the attack is paid for.
+  floating: FloatingStrike | null;
 };
 
 export type AttackExtras = {
@@ -190,7 +193,12 @@ export function planPcAttack(input: {
 
   // Battle-map positions are authoritative; players move their own tokens,
   // so an out-of-reach attack is refused rather than auto-approached.
-  const rangeError = checkPcAttackRange(encounter.id, sheet.id, enemy.id, {
+  // A floating weapon is measured from its own square (floating-weapon.ts).
+  const floating = built.floating ? planFloatingStrike(encounter.id, sheet, enemy.id, built.floating) : null;
+  if (floating && "refused" in floating) {
+    return { refused: { error: floating.refused } };
+  }
+  const rangeError = floating ? null : checkPcAttackRange(encounter.id, sheet.id, enemy.id, {
     ranged: profile.ranged,
     rangeTiles: profile.rangeTiles,
     reachTiles: profile.reachTiles,
@@ -208,8 +216,21 @@ export function planPcAttack(input: {
     return { refused: { error: blown } };
   }
   let geometry = attackGeometry(campaign.id, encounter.id, sheet.id, enemy, profile);
+  if (floating) {
+    // It strikes at arm's length, whatever lies between caster and target.
+    geometry = {
+      ...geometry,
+      spatials: { ...geometry.spatials, cover: 0, longRange: false, distanceTiles: 1 },
+      effectiveAc: geometry.effectiveAc - geometry.cover,
+      cover: 0,
+      screen: null,
+      apart: 1,
+      atRange: false,
+      withinFiveFeet: true,
+    };
+  }
   const { atRange } = geometry;
-  const featNotes: string[] = [];
+  const featNotes: string[] = floating?.note ? [floating.note] : [];
   // Sharpshooter's shot and Spell Sniper's spell pass half and
   // three-quarters cover; Sharpshooter's shot takes no disadvantage at long
   // range (src/lib/srd/feat-combat.ts).
@@ -514,6 +535,7 @@ export function planPcAttack(input: {
   }
 
   return {
+    floating,
     campaign,
     turn,
     encounter,

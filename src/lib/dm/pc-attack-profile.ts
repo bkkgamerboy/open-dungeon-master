@@ -26,6 +26,7 @@ import { martialArtsApplies } from "@/lib/dm/pc-attack-options";
 import { shillelaghSwing } from "@/lib/dm/attack-features";
 import { combatRiders, type CombatRiders } from "@/lib/srd/feature-effects";
 import { grantedAttackDice, grantedAttackFor } from "@/lib/srd/granted-attacks";
+import type { GrantedAttack } from "@/lib/srd/condition-effect-types";
 import { authoredNaturalWeapon, authoredReachBonus, naturalWeaponGated } from "@/lib/srd/authored-effects-more";
 import { racialNaturalWeapon } from "@/lib/srd/racial-weapons";
 import { allSpellNames } from "@/lib/srd/spell-lists";
@@ -47,6 +48,8 @@ export type BuiltAttack = {
   grantedBonusAction: boolean;
   // The granted attack that may ride its activation's bonus action, by name.
   grantedWithActivation: string | null;
+  // A granted weapon that strikes from where it floats, with its condition.
+  floating: { attack: GrantedAttack; condition: string } | null;
   kind: AttackKind;
   // The two SRD weapons with a rule of their own.
   special: "net" | "lance" | null;
@@ -337,5 +340,5 @@ export function buildAttackProfile(
   if (reach) {
     profile = { ...profile, reachTiles: profile.reachTiles + reach.tiles, riderNotes: [...profile.riderNotes, `${reach.feature}: ${reach.tiles * 5} more feet of reach`] };
   }
-  return { profile, derived, riders, scalingNote, grantedBonusAction, grantedWithActivation, kind, special };
+  return { profile, derived, riders, scalingNote, grantedBonusAction, grantedWithActivation, floating: granted?.attack.floats ? granted : null, kind, special };
 }

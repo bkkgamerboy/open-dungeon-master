@@ -718,7 +718,7 @@ export const CONDITION_EFFECTS: ConditionEffectRow[] = [
     id: "spiritual_weapon",
     match: ["spiritual weapon"],
     summary:
-      "Spiritual Weapon: as a bonus action, the floating weapon strikes: a melee spell attack for 1d8 + spellcasting modifier force damage (+1d8 per two slot levels above 2nd). Resolve it with pc_attack, weapon 'Spiritual Weapon'.",
+      "Spiritual Weapon: as a bonus action, the floating weapon strikes: a melee spell attack for 1d8 + spellcasting modifier force damage (+1d8 per two slot levels above 2nd). Resolve it with pc_attack, weapon 'Spiritual Weapon'. The weapon strikes from where it floats, moving up to 20 feet first, so its caster need not be near the enemy. It can strike on every one of its caster's turns: offer it when their bonus action is free.",
     grantedAttack: {
       name: "Spiritual Weapon",
       diceByLevel: [[1, "1d8"]],
@@ -728,6 +728,7 @@ export const CONDITION_EFFECTS: ConditionEffectRow[] = [
       bonusAction: true,
       withActivation: 10,
       upcast: { baseLevel: 2, every: 2, dice: "1d8" },
+      floats: { appearFeet: 60, moveFeet: 20 },
     },
   },
   ...NUMBERED_CONDITION_EFFECTS,

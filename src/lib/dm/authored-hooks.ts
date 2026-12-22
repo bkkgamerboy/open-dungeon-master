@@ -183,7 +183,7 @@ export function authoredAfterHit(
         ? Math.floor(input.dealt / 2)
         : Number(rollCard(campaign, null, target.id, "damage", rollAgainst(held.feature, live.displayName), resolveFormula(effect.formula, held.level, modsOf(target)), sheetAttacker(target)).total);
     if (amount > 0) {
-      lines.push(hurtEnemy(campaign, input.encounter, live, amount, effect.type, held.feature));
+      lines.push(hurtEnemy(campaign, input.encounter, live, amount, effect.type, held.feature, target.id));
     }
   }
   return lines;
@@ -286,7 +286,7 @@ export function authoredOnHit(
       const amount = rollCard(campaign, null, cleric?.id ?? null, "damage", rollAgainst("Order's Wrath", enemy.displayName), curse.dice ?? "2d8", cleric ? sheetAttacker(cleric) : null).total;
       const fresh = getEnemy(enemy.id);
       if (fresh) {
-        lines.push(hurtEnemy(campaign, encounter, fresh, amount, curse.type ?? "psychic", "Order's Wrath"));
+        lines.push(hurtEnemy(campaign, encounter, fresh, amount, curse.type ?? "psychic", "Order's Wrath", cleric?.id ?? null));
       }
     }
     if (input.weapon !== false) {

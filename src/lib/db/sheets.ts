@@ -1,8 +1,9 @@
+import { seatInParty } from "@/lib/db/party";
 import { normalizeHandLayout, type HandLayout } from "@/lib/battlemap/hand-layout";
 import { getDatabase, nowIso, parseJson } from "@/lib/db/core";
 import { touchCampaign } from "@/lib/db/campaigns";
 import { effectiveMaxHp, maxHpRiders, type ConditionMetaMap } from "@/lib/dm/condition-logic";
-import { populateFeaturesForClasses } from "@/lib/srd/features";
+import { expertiseAllowed, populateFeaturesForClasses } from "@/lib/srd/features";
 import { populateResources } from "@/lib/srd/class-resources";
 import { XP_THRESHOLDS, abilityMod, deriveAc } from "@/lib/srd";
 import { keepWornOnFirstSet } from "@/lib/srd/wear";
@@ -436,7 +437,7 @@ export function createSheet(
     JSON.stringify({
       ...input.proficiencies,
       expertise: (input.proficiencies.expertise ?? []).filter((skill) =>
-        input.proficiencies.skills.includes(skill),
+        expertiseAllowed(skill, input.proficiencies.skills, classList.map((entry) => entry.id)),
       ),
     }),
     JSON.stringify(equipment),
@@ -454,6 +455,10 @@ export function createSheet(
     now,
   );
   touchCampaign(campaignId);
+  // A hero out of the library may bring their party's vault and pack.
+  if (libraryCharacterId) {
+    seatInParty(campaignId, { libraryCharacterId, name: input.name });
+  }
 
   const sheet = getSheetById(id);
   if (!sheet) {
@@ -672,14 +677,14 @@ export function patchSheet(sheetId: string, patch: FullPatchSheetInput): Charact
     speed: patch.speed ?? existing.speed,
     abilities: patch.abilities ?? existing.abilities,
     // A bare `expertise` patch (level-up picks) merges into proficiencies;
-    // only skills the sheet is proficient in count.
+    // only skills the sheet is proficient in count, and a rogue's thieves' tools.
     proficiencies:
       patch.proficiencies ??
       (patch.expertise !== undefined
         ? {
             ...existing.proficiencies,
             expertise: patch.expertise.filter((skill) =>
-              existing.proficiencies.skills.includes(skill),
+              expertiseAllowed(skill, existing.proficiencies.skills, [existing.class, ...(existing.classes ?? []).map((entry) => entry.id)]),
             ),
           }
         : existing.proficiencies),

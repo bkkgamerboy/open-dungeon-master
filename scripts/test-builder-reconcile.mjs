@@ -131,6 +131,11 @@ test("a rogue lowered from 6 to 1 keeps two expertise picks, not four", () => {
   assert.deepEqual(one.picks.expertisePicks, ["stealth", "insight"]);
 });
 
+test("a rogue's expertise in thieves' tools stays, and is nobody else's", () => {
+  const before = { ...empty, chosenSkills: ["persuasion", "stealth", "insight", "perception"], expertisePicks: ["persuasion", "thieves' tools"] };
+  assert.deepEqual(reconcilePicks(before, { race: race("human"), klass: klass("rogue"), background: background("sage"), level: 1 }).picks.expertisePicks, ["persuasion", "thieves' tools"]);
+});
+
 test("expertise in a skill the character is no longer proficient in goes", () => {
   const before = { ...empty, chosenSkills: ["stealth"], expertisePicks: ["stealth", "religion"] };
   const { picks } = reconcilePicks(before, { race: race("human"), klass: klass("rogue"), background: background("criminal"), level: 1 });

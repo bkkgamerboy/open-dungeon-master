@@ -34,6 +34,9 @@ Open Dungeon Master app with these changes:
   and other files the game builds itself used to fail with "Failed to
   execute 'fetch' on 'Window'". They now open the phone's share sheet, to
   save to Files or Drive or send on.
+  (Until build 46 the app's own content policy, `connect-src` in
+  `mobile/src/index.html`, still refused the page its files, and every
+  export ended in "Failed to fetch".)
 - **Settings names the build.** The This app card reads "Version 0.18.0
   (build 40)", the build number from the release's name, so two builds
   on the same version can be told apart. Android's App info shows the

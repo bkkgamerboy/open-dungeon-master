@@ -299,6 +299,7 @@ function turnUndead(
     if (destroyAt !== null && cr <= destroyAt && turn) {
       applyEnemyDamage(campaign, turn, encounter, enemy, Math.max(1, enemy.currentHp), sheets, byId, undefined, {
         magical: true,
+        creditTo: sheet.id,
       });
       outcomes.push(`${enemy.displayName} is destroyed (CR ${cr} at or under ${destroyAt}).`);
       continue;
@@ -396,7 +397,7 @@ function radianceOfTheDawn(campaign: Campaign, turnId: string, sheet: CharacterS
       const verdict = save.success ? "saves" : "fails";
       const hpBefore = enemy.currentHp;
       const applied: Record<string, unknown> = amount > 0
-        ? applyEnemyDamage(campaign, turn, encounter, enemy, amount, sheets, byId, "radiant", { magical: true })
+        ? applyEnemyDamage(campaign, turn, encounter, enemy, amount, sheets, byId, "radiant", { magical: true, creditTo: sheet.id })
         : {};
       const after = getEnemy(enemy.id);
       const taken = Math.max(0, hpBefore - (after?.currentHp ?? hpBefore));

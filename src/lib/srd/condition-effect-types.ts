@@ -28,6 +28,10 @@ export type GrantedAttack = {
   // Cast from a higher slot: `dice` more for every `every` slot levels above
   // `baseLevel` (Spiritual Weapon: 1d8 per two levels above 2nd).
   upcast?: { baseLevel: number; every: number; dice: string };
+  // The weapon is not in its holder's hand: it appears within `appearFeet` of
+  // them, moves up to `moveFeet` with each strike and strikes what stands
+  // beside IT (src/lib/dm/floating-weapon.ts).
+  floats?: { appearFeet: number; moveFeet: number };
 };
 
 export type ConditionEffectRow = {

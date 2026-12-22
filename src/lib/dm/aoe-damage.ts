@@ -524,7 +524,7 @@ export function handleAoeDamage(
         sheets,
         sheetsById,
         part.type,
-        plan ? { magical: true, ...(elementalAdeptApplies(plan.caster, part.type) ? { ignoreResistance: true } : {}) } : undefined,
+        plan ? { magical: true, creditTo: plan.caster.id, ...(elementalAdeptApplies(plan.caster, part.type) ? { ignoreResistance: true } : {}) } : undefined,
       );
       if (applied.damageNote) {
         row.note = [row.note, applied.damageNote].filter(Boolean).join(" ");

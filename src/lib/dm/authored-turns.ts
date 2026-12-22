@@ -113,7 +113,7 @@ export function authoredTurnStart(campaign: Campaign, encounter: Encounter, comb
         }
         const amount = rollCard(campaign, null, holder.id, "damage", rollAgainst(held.feature, live.displayName), resolveFormula(effect.formula, held.level, modsOf(holder)), sheetAttacker(holder)).total;
         if (amount > 0) {
-          lines.push(hurtEnemy(campaign, encounter, live, amount, effect.type, held.feature));
+          lines.push(hurtEnemy(campaign, encounter, live, amount, effect.type, held.feature, holder.id));
         }
       }
     }

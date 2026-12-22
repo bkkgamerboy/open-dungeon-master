@@ -99,11 +99,11 @@ function damageEnemy(ctx: SpendContext, enemy: EncounterEnemy, amount: number, t
   }
   if (ctx.turn) {
     const sheets = listSheets(ctx.campaign.id);
-    const applied = applyEnemyDamage(ctx.campaign, ctx.turn, encounter, enemy, amount, sheets, new Map(sheets.map((entry) => [entry.id, entry])), type, { magical: true });
+    const applied = applyEnemyDamage(ctx.campaign, ctx.turn, encounter, enemy, amount, sheets, new Map(sheets.map((entry) => [entry.id, entry])), type, { magical: true, creditTo: ctx.sheet.id });
     publishEncounter(ctx.campaign.id);
     return { damage: amount, ...applied };
   }
-  const line = hurtEnemy(ctx.campaign, encounter, enemy, amount, type, ctx.spend.name);
+  const line = hurtEnemy(ctx.campaign, encounter, enemy, amount, type, ctx.spend.name, ctx.sheet.id);
   publishEncounter(ctx.campaign.id);
   return { damage: amount, applied: line };
 }
@@ -472,7 +472,7 @@ function stormAura(ctx: SpendContext): Resolution {
     const lines: string[] = [];
     for (const enemy of encounter ? listEnemiesNear(ctx, encounter, 10) : []) {
       if (enemy.status === "alive") {
-        lines.push(hurtEnemy(ctx.campaign, encounter!, enemy, Number(amount), "fire", "Storm Aura"));
+        lines.push(hurtEnemy(ctx.campaign, encounter!, enemy, Number(amount), "fire", "Storm Aura", ctx.sheet.id));
       }
     }
     if (encounter) {

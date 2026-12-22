@@ -55,6 +55,9 @@ const conditionInstanceSchema = z.object({
     // Hunter's Mark and Hex: the marked creature's enemyId
     // (src/lib/dm/attack-marks.ts).
     quarry: z.string().trim().min(1).max(80).optional(),
+    // Where a floating weapon hangs on the battle map (Spiritual Weapon), and
+    // whose map it is (src/lib/dm/floating-weapon.ts).
+    floatsAt: z.object({ x: z.number().int(), y: z.number().int(), encounterId: z.string().max(80) }).optional(),
     // A Creation bard's Bardic Inspiration die carries a mote
     // (src/lib/dm/authored-mote.ts).
     mote: z.boolean().optional(),

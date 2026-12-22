@@ -505,7 +505,7 @@ export function PartyPackPanel({
         {boxHere ? (
           <div className="space-y-2 rounded-xl border border-stone-700 bg-stone-900/40 p-2.5">
             <p className="text-xs text-stone-400">
-              {isVault(boxHere) ? "Opens anywhere outside a fight, weighs nothing, and comes along to every new campaign." : boxHere.place.name}
+              {isVault(boxHere) ? "Opens anywhere outside a fight, weighs nothing, and goes with these heroes into their next campaign." : boxHere.place.name}
             </p>
             {boxHere.inventory.length ? itemRows(boxHere.inventory, "box", true) : <p className="text-xs text-stone-500">Nothing stored yet.</p>}
             <p className="text-xs text-stone-400">Coin stored: {formatCopper(boxHere.copper)}</p>

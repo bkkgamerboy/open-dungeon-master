@@ -3,7 +3,7 @@ import { giveStartingMule } from "@/lib/dm/party-pack";
 import { campaignCreationRefusal, canCreateCampaigns } from "@/lib/shared-host";
 import { currentUser, unauthorized } from "@/lib/auth";
 import { createCampaign, listCampaignsForUser, publicCampaign, type Campaign } from "@/lib/db/campaigns";
-import { carrySharedPack } from "@/lib/db/party";
+import { startParty } from "@/lib/db/party-identity";
 import { playingAsByCampaign } from "@/lib/db/sheets";
 import { homeGlanceFor, partyFacesByCampaign } from "@/lib/db/home-glance";
 import { gameSettingsSchema } from "@/lib/schemas/game-settings";
@@ -81,9 +81,9 @@ export async function POST(request: Request) {
     gameSettings.ttsEnabled = await narrationAvailable();
   }
   const campaign = createCampaign(user.id, { ...parsed.data, gameSettings });
-  // The pack, the purse and the animals come along from the last campaign; a
-  // party with no animal of its own gets a mule.
-  carrySharedPack(campaign.id, user.id);
+  // A new party until its heroes say otherwise: seating one who has travelled
+  // before brings their party's vault, pack, purse and animals.
+  startParty(campaign.id);
   giveStartingMule(campaign.id);
   return Response.json({ campaign: publicCampaign(campaign) }, { status: 201 });
 }

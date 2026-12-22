@@ -232,7 +232,9 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--color-stone-500);
-    white-space: nowrap;
+    /* Two lines when it must: "Passive perception" ran out of its tile on a phone. */
+    line-height: 1.25;
+    overflow-wrap: anywhere;
   }
   .sheet-vital-value {
     display: block;

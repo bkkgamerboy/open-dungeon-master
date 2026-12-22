@@ -76,7 +76,7 @@ export function HeroPicker({ draft, patch }: Pick<StepProps, "draft" | "patch">)
       </ul>
       <p className="mt-1 text-xs text-stone-500">
         {draft.heroes.length
-          ? `They join as the campaign is made, and it starts at level ${draft.startingLevel}.`
+          ? `They join as the campaign is made, and it starts at level ${draft.startingLevel}. Heroes who have travelled before bring their party's vault and pack; a new party starts with its own.`
           : "Tick who is playing, or leave it and choose at the table."}
       </p>
     </div>

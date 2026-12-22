@@ -8,6 +8,8 @@
 // pc_attack would give. Pure; scripts/test-hand-engine.mjs drives it.
 import { racialNaturalWeapon } from "@/lib/srd/racial-weapons";
 import { spendAttack } from "@/lib/dm/action-budget";
+import { activeConditionEffects } from "@/lib/srd/condition-effects";
+import { grantedAttackDice } from "@/lib/srd/granted-attacks";
 import { hasOpenHandTechnique, hurlProblem, OPEN_HAND_NOT_FLURRY } from "@/lib/dm/attack-choice-rules";
 import { inspirationProblem, strokeOfLuckProblem } from "@/lib/dm/attack-features";
 import { weaponAttackProfile, type AttackProfile } from "@/lib/dm/attack-logic";
@@ -24,6 +26,7 @@ import type { CombatRiders } from "@/lib/srd/feature-effects";
 import { classLevelOf, holdsFeature } from "@/lib/srd/trait-rules";
 import type { SrdWeapon } from "@/lib/srd/weapons";
 import {
+  addFlat,
   budgetOf,
   costGate,
   gated,
@@ -392,4 +395,54 @@ export function kiCards(sheet: CharacterSheet, turn: HandTurn): HandCard[] {
       afterAttack,
     ),
   ];
+}
+
+// The strike a running spell or form gives its holder every turn (Spiritual
+// Weapon, Starry Form's Archer), as a card of its own: without one the player
+// had to remember it and ask in words. The numbers are pc_attack's
+// (src/lib/dm/pc-attack-profile.ts), and so is the cost: a bonus action, but
+// for the first strike, which comes with the casting.
+export function grantedStrikeCards(sheet: CharacterSheet, turn: HandTurn): HandCard[] {
+  const derived = computeSheetDerived(sheet);
+  if (derived.spellAttack === null) return [];
+  const toHit = derived.spellAttack;
+  return activeConditionEffects(sheet.conditions).flatMap(({ row, condition }) => {
+    const attack = row.grantedAttack;
+    if (!attack) return [];
+    const meta = sheet.conditionMeta?.[condition];
+    const mod = attack.abilityToDamage && sheet.spellcasting ? derived.abilityMods[sheet.spellcasting.ability] : 0;
+    const damage = addFlat(grantedAttackDice(attack, sheet.level, meta?.slotLevel ?? null), mod);
+    const ridesCast =
+      attack.withActivation !== undefined &&
+      (meta?.rounds ?? 0) >= attack.withActivation &&
+      turn.bonusUsed &&
+      !(turn.marks ?? []).includes(`granted:${attack.name.toLowerCase()}`);
+    const card: HandCard = {
+      id: `granted:${spellKey(attack.name)}`,
+      type: "attack",
+      name: attack.name,
+      cost: attack.bonusAction ? "bonus" : "action",
+      range: attack.floats ? `Moves ${attack.floats.moveFeet} ft` : attack.ranged ? "60 ft" : "5 ft",
+      dice: `${damage} ${attack.type}`.trim(),
+      roll: `${signed(toHit)} to hit`,
+      rules: attack.floats
+        ? `Strikes from where it floats, not from you. It appears within ${attack.floats.appearFeet} ft of you, then moves up to ${attack.floats.moveFeet} ft each turn.`
+        : "",
+      resource: meta?.rounds ? `${meta.rounds} rounds left` : "",
+      condition: "",
+      icon: { kind: "action", key: "attack" },
+      target: "enemy",
+      toHit,
+      damage,
+      damageType: attack.type,
+      heals: false,
+      save: null,
+      melee: !attack.ranged,
+      disabled: null,
+      spent: false,
+      compose: false,
+      intent: { card: "attack", weapon: attack.name },
+    };
+    return [gated(card, standingGate(sheet, turn, "attack"), attack.bonusAction && !ridesCast ? costGate("bonus", turn, sheet, `the ${attack.name} attack`) : null)];
+  });
 }

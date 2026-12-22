@@ -40,7 +40,7 @@ function acidArrowBurn(campaign: Campaign, enemy: EncounterEnemy, meta: Conditio
   const dice = addDice("2d4", "1d4", Math.max(0, slot - 2));
   const caster = meta.source ? getSheetById(meta.source) : null;
   const burn = rollCard(campaign, null, caster?.id ?? null, "damage", rollAgainst("Acid Arrow (second burn)", enemy.displayName), dice, caster ? sheetAttacker(caster) : null).total;
-  return hurtEnemy(campaign, encounter, enemy, burn, "acid", "Acid Arrow's acid");
+  return hurtEnemy(campaign, encounter, enemy, burn, "acid", "Acid Arrow's acid", caster?.id ?? null);
 }
 
 // The mark goes back on for the next turn's end.
@@ -115,7 +115,7 @@ function saveAtTurnEnd(campaign: Campaign, enemy: EncounterEnemy, meta: Conditio
     return null;
   }
   const hurt = rollCard(campaign, null, caster?.id ?? null, "damage", rollAgainst(resolved.name, enemy.displayName), dice, caster ? sheetAttacker(caster) : null).total;
-  return hurtEnemy(campaign, encounter, enemy, hurt, edge.type ?? "psychic", resolved.name);
+  return hurtEnemy(campaign, encounter, enemy, hurt, edge.type ?? "psychic", resolved.name, caster?.id ?? null);
 }
 
 const HOOKS: Record<string, TurnEndHook> = {

@@ -26,10 +26,12 @@ const ID_MAX = 160;
 
 // Cards the moment deals that matter most while it lasts: Escape while held,
 // Stand up while prone, a reaction an attack just offered, the lead's Skip
-// turn while somebody else's turn is under way. They take a seat ahead of
+// turn while somebody else's turn is under way, and a Spiritual Weapon that
+// has not struck yet this turn (it was forgotten every turn, build 46). They take a seat ahead of
 // the chosen ones and give it back when the moment passes.
-export function isUrgentCard(card: Pick<HandCard, "id">): boolean {
+export function isUrgentCard(card: Pick<HandCard, "id"> & { disabled?: string | null }): boolean {
   return (
+    (card.id.startsWith("granted:") && !card.disabled) ||
     card.id === "basic:escape" ||
     card.id === "basic:stand-up" ||
     card.id === "basic:skip-turn" ||

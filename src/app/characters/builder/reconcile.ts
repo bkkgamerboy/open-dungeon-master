@@ -1,5 +1,5 @@
 import type { Ability } from "@/lib/schemas/sheet";
-import { classFeaturesFor, expertiseSlotsFor, racialTraitsFor, subclassLevelFor } from "@/lib/srd/features";
+import { classFeaturesFor, expertiseAllowed, expertiseSlotsFor, racialTraitsFor, subclassLevelFor } from "@/lib/srd/features";
 import { fightingStyleSlots, type FightingStyleId } from "@/lib/srd/feature-effects";
 import { findOptionByFeatureName, optionSlotsFor } from "@/lib/srd/options";
 import { innateCantripsFor } from "@/lib/srd/racial-grants";
@@ -236,9 +236,9 @@ export function reconcilePicks(
   const subclass = klass && (pickLevel === null || level >= pickLevel) ? picks.subclass : "";
   note("subclass", "subclass", [picks.subclass], [subclass]);
 
-  const proficient = new Set([...chosenSkills, ...racialSkills, ...backgroundSkills, ...granted].filter(Boolean).map(lower));
+  const proficient = [...chosenSkills, ...racialSkills, ...backgroundSkills, ...granted].filter(Boolean);
   const expertisePicks = klass
-    ? unique(picks.expertisePicks.filter((skill) => proficient.has(lower(skill)))).slice(0, expertiseSlotsFor(klass.id, level))
+    ? unique(picks.expertisePicks.filter((skill) => expertiseAllowed(skill, proficient, [klass.id]))).slice(0, expertiseSlotsFor(klass.id, level))
     : [];
   note("expertise", "expertise", picks.expertisePicks, expertisePicks);
 

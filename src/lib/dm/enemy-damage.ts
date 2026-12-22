@@ -5,6 +5,7 @@ import { endEncounter, getEnemy, listEnemies, patchEnemyHp, setEnemyConcentratio
 import { activePublicEncounter } from "@/lib/db/encounter-view";
 import { getSheetById, patchSheet } from "@/lib/db/sheets";
 import type { DmTurn } from "@/lib/db/dm-turns";
+import { creditDamage, creditedDamage } from "@/lib/db/fight-damage";
 import { listRollsSince } from "@/lib/db/rolls";
 import { listAuditSince } from "@/lib/db/sheet-audit";
 import { patchEnemyConditions, setEncounterSummary } from "@/lib/db/encounters";
@@ -194,6 +195,7 @@ export function finishEncounter(
         kind: entry.kind,
         delta: entry.delta,
       })),
+      credited: creditedDamage(encounter.id),
     });
     setEncounterSummary(encounter.id, summary, describeEncounterSummary(summary));
     publishPersisted(campaign.id, "encounter_summary", { encounterId: encounter.id, summary });
@@ -271,6 +273,10 @@ type EnemyDamageOptions = {
   // Mage Slayer: a melee weapon hit from within 5 feet puts the caster's
   // concentration save at disadvantage (src/lib/srd/feat-combat.ts).
   concentrationDisadvantage?: boolean;
+  // The character whose spell or feature this is, for the after-fight card
+  // (src/lib/db/fight-damage.ts). Not for a blow whose damage roll is
+  // stamped as landed (landRoll): that one is counted from its dice.
+  creditTo?: string | null;
 };
 
 // Every hurt to an enemy comes through here. A hidden one (an ambusher) is
@@ -400,6 +406,8 @@ function applyEnemyDamageInView(
   // A troll dies only at its turn start (src/lib/dm/regeneration.ts): 0 hit
   // points leaves it down.
   const regenerating = math.dropped && !knockout && options?.death !== true && fallsRegenerating(enemy);
+  // Before anything can end the fight, so the last blow is counted too.
+  creditDamage(encounter.id, options?.creditTo, adjusted.amount);
   const updated = patchEnemyHp(enemy.id, math.currentHp, math.dropped && !knockout && !regenerating ? "dead" : "alive");
   if (knockout || regenerating) {
     const out = knockout ? knockedOutConditions(enemy) : regeneratingDown(enemy.conditions, enemy.conditionMeta);

@@ -55,5 +55,8 @@ export const SRD_AREAS: Record<string, AreaShape> = {
 };
 
 // Spells whose caster picks who in the area is struck: the squares alone do
-// not say who is caught.
-export const CHOOSES_TARGETS = /\b(?:creatures?|targets?)\s+(?:of your choice|you choose|you can see (?:of your choice|within))|\byou choose\b/i;
+// not say who is caught. The words must be about creatures: the content pack's
+// Fireball goes off at "a point you choose", which is only where, and read as
+// a choice of targets it burned nobody but the one named (build 46).
+export const CHOOSES_TARGETS =
+  /\b(?:creatures?|targets?|enem(?:y|ies)|allies|ones?|those)\s+(?:of your choice|(?:that |whom? )?you choose|you can see (?:of your choice|within))|\b(?:choose|designate) (?:up to |any number of |any |which |one or more )\w*\s*(?:creatures?|targets?)|\bcreatures? (?:other than you )?of your choice\b/i;
