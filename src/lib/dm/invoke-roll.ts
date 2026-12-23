@@ -70,13 +70,16 @@ export function handleRequestRoll(
     const claim = claimedAdvantage({ requested: args.advantage, reason: args.advantageReason, byAi: true });
     args = { ...args, advantage: claim.requested };
   }
-  const sheet = resolveSheetRef(args.characterId, sheets, sheetsById);
+  // The sheet as it stands now, not the turn's opening snapshot: a Bardic
+  // Inspiration die, a Help or Guidance given earlier in the same reply was
+  // missing from the roll it was given for, and stayed unspent (build 47).
+  const named = resolveSheetRef(args.characterId, sheets, sheetsById);
+  const sheet = named ? (getSheetById(named.id) ?? named) : named;
   // The dead roll nothing: not a check, not a save, not initiative.
   if (sheet) {
-    const fresh = getSheetById(sheet.id) ?? sheet;
-    if (fresh.deathSaves?.dead) {
+    if (sheet.deathSaves?.dead) {
       return {
-        error: `${fresh.name} is dead and makes no rolls. Only magic that raises the dead brings them back.`,
+        error: `${sheet.name} is dead and makes no rolls. Only magic that raises the dead brings them back.`,
       };
     }
   }

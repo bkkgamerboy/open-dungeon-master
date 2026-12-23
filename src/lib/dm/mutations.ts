@@ -9,6 +9,8 @@ import { insertSheetAudit } from "@/lib/db/sheet-audit";
 import { insertCharacterEvent } from "@/lib/db/character-events";
 import { allocateSeq, type Campaign } from "@/lib/db/campaigns";
 import { levelForXp } from "@/lib/srd";
+import { tableNote } from "@/lib/dm/between-io";
+import { xpNote } from "@/lib/dm/xp-note";
 import { publishPersisted } from "@/lib/events";
 import {
   fullPatchSheetSchema,
@@ -690,6 +692,9 @@ export function applyDmMutation(
         });
       }
     }
+    // The table is told every time, in the chat, whoever awarded it and
+    // whether or not the DM's narration remembers to (build 47).
+    tableNote(campaign, xpNote(targets, amount), "cue-bell");
     return {
       result: {
         ok: true,

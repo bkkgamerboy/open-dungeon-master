@@ -24,6 +24,7 @@ import {
   type ItemRow,
   type SlotEdits,
 } from "./LeadEditParts";
+import { TrainingSection } from "./LeadEditTraining";
 import { acBreakdownFor, effectiveAcFor } from "@/lib/srd";
 import { isCantripName } from "@/lib/srd/spell-lists";
 import { spellStyleFor } from "@/lib/srd/spell-prep";
@@ -105,6 +106,7 @@ export function LeadEditDialog({
     ...(pact ? { pact: { max: String(pact.max), used: String(pact.used) } } : {}),
   }));
   const [feats, setFeats] = useState<string[]>(sheet.feats);
+  const [training, setTraining] = useState(sheet.proficiencies);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -193,6 +195,9 @@ export function LeadEditDialog({
     if (feats.join("|") !== sheet.feats.join("|")) {
       patch.feats = feats;
     }
+    if (JSON.stringify(training) !== JSON.stringify(sheet.proficiencies)) {
+      patch.proficiencies = training;
+    }
     void (async () => {
       try {
         const response = await fetch(`/api/campaigns/${campaignId}/sheets/${sheet.id}`, {
@@ -231,7 +236,9 @@ export function LeadEditDialog({
             "fixed left-1/2 top-1/2 z-50 max-h-[85dvh] w-[min(28rem,92vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
           )}
         >
-          <div className="mb-3 flex items-center justify-between">
+          {/* Pinned, so Save is in reach however far down the change was made. */}
+          <div className="sticky -top-5 z-20 -mx-5 -mt-5 mb-3 rounded-t-xl border-b border-stone-700/50 bg-stone-950 px-5 pb-3 pt-5">
+          <div className="flex items-center justify-between">
             <Dialog.Title className="flex items-center gap-2 font-display text-lg tracking-wide">
               <GameIcon icon={{ kind: "glyph", key: "tab-lead" }} size="size-7" />
               <span className="gold-title">Adjust {sheet.name}</span>
@@ -240,8 +247,36 @@ export function LeadEditDialog({
               <X className="size-4" />
             </Dialog.Close>
           </div>
+          <div className="mt-2 flex justify-end gap-2">
+            {held.length ? (
+              <KitButton tone="primary" onClick={onClose} className="h-10 px-4 text-[13px]">
+                Done
+              </KitButton>
+            ) : (
+              <>
+                <button type="button" onClick={onClose} className={ui.btnSmall}>
+                  Cancel
+                </button>
+                <KitButton tone="primary" onClick={save} disabled={busy} busy={busy} className="h-10 px-4 text-[13px]">
+                  Save
+                </KitButton>
+              </>
+            )}
+          </div>
+          {error ? <PanelError className="mt-2">{error}</PanelError> : null}
+          {held.length ? (
+            <div role="status" className="reveal mt-2 space-y-1 rounded-lg border border-amber-500/30 bg-amber-950/20 p-2 text-xs text-amber-100">
+              <p>Saved. The server held these to what the sheet has:</p>
+              <ul className="stagger list-disc space-y-0.5 pl-4 text-amber-200/90">
+                {held.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          </div>
           <p className="mb-3 text-xs text-stone-500">
-            Party lead correction of stats, items, and spells. Changes are logged to the session
+            Party lead correction of stats, training, items, and spells. Changes are logged to the session
             event log.
           </p>
           <SectionHead title="Numbers" glyph="rest-hp" level="h3" />
@@ -298,6 +333,13 @@ export function LeadEditDialog({
               className={field}
             />
           </label>
+
+          <TrainingSection
+            value={training}
+            classes={sheet.classes.length ? sheet.classes : [{ id: sheet.class, level: sheet.level }]}
+            original={sheet.proficiencies.expertise ?? []}
+            onChange={setTraining}
+          />
 
           <div className="mt-3 space-y-1 text-xs">
             <SectionHead title="Items" glyph="tab-loot" level="h3" aside={items.length || null} />
@@ -473,33 +515,6 @@ export function LeadEditDialog({
               className={field}
             />
           </label>
-          {error ? <PanelError className="mt-2">{error}</PanelError> : null}
-          {held.length ? (
-            <div role="status" className="reveal mt-2 space-y-1 rounded-lg border border-amber-500/30 bg-amber-950/20 p-2 text-xs text-amber-100">
-              <p>Saved. The server held these to what the sheet has:</p>
-              <ul className="stagger list-disc space-y-0.5 pl-4 text-amber-200/90">
-                {held.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="mt-4 flex justify-end gap-2">
-            {held.length ? (
-              <KitButton tone="primary" onClick={onClose} className="h-10 px-4 text-[13px]">
-                Done
-              </KitButton>
-            ) : (
-              <>
-                <button type="button" onClick={onClose} className={ui.btnSmall}>
-                  Cancel
-                </button>
-                <KitButton tone="primary" onClick={save} disabled={busy} busy={busy} className="h-10 px-4 text-[13px]">
-                  Save
-                </KitButton>
-              </>
-            )}
-          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

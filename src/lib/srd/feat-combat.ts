@@ -434,7 +434,7 @@ export function shieldMasterSaveBonus(sheet: FeatHolder & { equipment?: Array<{ 
   if (!holdsFeat(sheet, "Shield Master")) {
     return 0;
   }
-  const worn = (sheet.equipment ?? []).some((item) => /\bshield\b/i.test(item.name) && item.equipped !== false);
+  const worn = (sheet.equipment ?? []).some((item) => /\bshield\b/i.test(item.name) && !/\bscrolls?\b/i.test(item.name) && item.equipped !== false);
   return worn ? 2 : 0;
 }
 

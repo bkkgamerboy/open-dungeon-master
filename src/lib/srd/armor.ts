@@ -86,6 +86,12 @@ export function magicItemBonus(name: string): number {
   return match ? Number(match[1]) : 0;
 }
 
+// A scroll is paper whatever spell is on it: "Spell Scroll (Shield)" ends in
+// an armor's name, and stopped its wizard casting anything (build 47).
+export function isScroll(name: string): boolean {
+  return /\bscrolls?\b/i.test(name);
+}
+
 // Finds the armor a free-text item name points at. The armor name must be
 // the TAIL of the item name ("Dwarven Chain Mail", "+1 Plate"), never an
 // arbitrary substring, so "Leather Backpack" and "Hide Rope" stay ordinary
@@ -94,7 +100,7 @@ export function magicItemBonus(name: string): number {
 // "Leather".
 export function matchArmor(term: string): SrdArmor | null {
   const wanted = normalize(term);
-  if (!wanted) {
+  if (!wanted || isScroll(term)) {
     return null;
   }
   const exact = byName.get(wanted);
@@ -114,6 +120,9 @@ export function matchArmor(term: string): SrdArmor | null {
 // the magic armor such a name is (armorOfRow), never as armor on its own, so
 // a "Leather Backpack" stays a backpack.
 export function armorInside(term: string): SrdArmor | null {
+  if (isScroll(term)) {
+    return null;
+  }
   const wanted = ` ${normalize(term)} `;
   const candidates = SRD_ARMOR.filter((armor) => wanted.includes(` ${normalize(armor.name)} `));
   candidates.sort((a, b) => b.name.length - a.name.length);
