@@ -46,6 +46,21 @@ export default {
     check((await end.count()) === 1, "End sits beside the hand's pips on your turn");
     check((await hand.locator(".hand-card").filter({ hasText: /End turn/ }).count()) === 0, "no End turn card");
     check((await hand.getByRole("button", { name: "How the hand works" }).count()) === 0, "the help is off the pips' row");
+    // The big arrow is whole on screen, at every phone width, and the row
+    // it stands in fits (build 48: it hung off the right edge).
+    const arrow = hand.getByRole("button", { name: "Hide your hand" });
+    const size = page.viewportSize();
+    for (const width of viewport === "phone" ? [size.width, 412, 390, 360] : [size.width]) {
+      await page.setViewportSize({ width, height: size.height });
+      await sleep(400);
+      const box = await arrow.boundingBox();
+      const row = await arrow.evaluate((el) => ({ over: el.parentElement.scrollWidth - el.parentElement.clientWidth }));
+      check(box && box.x >= 0 && box.x + box.width <= width && box.width >= 48, `the arrow is whole at ${width}px (${JSON.stringify(box)})`);
+      check(row.over <= 0, `the hand's top row fits at ${width}px (${row.over} over)`);
+      await t.shot(`arrow-${width}`);
+    }
+    await page.setViewportSize(size);
+    await sleep(400);
     await t.shot("table");
 
     if (viewport !== "phone") {

@@ -524,34 +524,38 @@ function HandInner({
       }}
     >
       {/* The label keeps its whole words: on a phone the pips wrap under it
-          rather than squeeze it to "YOUR HAN...". */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span
-          key={myTurn ? "mine" : (currentName ?? "other")}
-          className="hand-label min-w-0 break-words font-display text-[11px] uppercase tracking-[0.22em] text-amber-200/90"
-        >
-          {myTurn ? "Your hand" : `${currentName ?? "Another hero"}'s turn`}
-        </span>
-        <span className="hidden text-[11px] text-stone-500 sm:inline">
-          {myTurn ? "Play a card, or type your move below." : "Look your cards over while you wait."}
-        </span>
-        <span className="ml-auto flex items-center gap-1">
-          <HandPips pips={pips} flurryStrikes={turn.flurryStrikes} />
-          {/* End your turn in one tap, beside what the turn has left (build
-              24): End turn was a card, which took a seat and a second tap. */}
-          {myTurn ? (
-            <Tooltip content="Done with your action, movement and bonus action? End your turn.">
-              <button
-                type="button"
-                onClick={() => void endTurn()}
-                disabled={ending}
-                aria-busy={ending || undefined}
-                className="hand-end motion-press rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
-              >
-                End
-              </button>
-            </Tooltip>
-          ) : null}
+          rather than squeeze it to "YOUR HAN...". The arrow stands beside both
+          lines and never shrinks, so nothing in them can push it off the
+          screen (build 48). */}
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            key={myTurn ? "mine" : (currentName ?? "other")}
+            className="hand-label min-w-0 break-words font-display text-[11px] uppercase tracking-[0.22em] text-amber-200/90"
+          >
+            {myTurn ? "Your hand" : `${currentName ?? "Another hero"}'s turn`}
+          </span>
+          <span className="hidden text-[11px] text-stone-500 sm:inline">
+            {myTurn ? "Play a card, or type your move below." : "Look your cards over while you wait."}
+          </span>
+          <span className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:ml-auto sm:w-auto">
+            <HandPips pips={pips} flurryStrikes={turn.flurryStrikes} />
+            {/* End your turn in one tap, beside what the turn has left (build
+                24): End turn was a card, which took a seat and a second tap. */}
+            {myTurn ? (
+              <Tooltip content="Done with your action, movement and bonus action? End your turn.">
+                <button
+                  type="button"
+                  onClick={() => void endTurn()}
+                  disabled={ending}
+                  aria-busy={ending || undefined}
+                  className="hand-end motion-press rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                >
+                  End
+                </button>
+              </Tooltip>
+            ) : null}
+          </span>
           <Tooltip content="Customize your hand: choose which cards stay in it">
             <button
               type="button"
@@ -562,38 +566,38 @@ function HandInner({
                 setMoreOpen(true);
               }}
               aria-label="Customize your hand"
-              className="flex size-9 items-center justify-center rounded-lg text-stone-500 hover:text-amber-200 sm:size-7"
+              className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:text-amber-200 sm:ml-0 sm:size-7"
             >
               <SlidersHorizontal className="size-4" />
             </button>
           </Tooltip>
-          <Tooltip content={collapsed ? "Show your hand" : "Put your hand away. The message box stays."}>
-            <button
-              type="button"
-              onClick={() => {
-                clearAim();
-                // Opened or put away by hand: the player's choice from here.
-                const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                if (collapsed || still) {
-                  writeFlag(COLLAPSED_KEY, !collapsed);
-                  return;
-                }
-                if (folding) return;
-                // The fan folds away first; the flag follows once it has.
-                setFolding(true);
-                window.setTimeout(() => {
-                  writeFlag(COLLAPSED_KEY, true);
-                  setFolding(false);
-                }, FOLD_MS);
-              }}
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? "Show your hand" : "Hide your hand"}
-              className="flex h-14 w-16 items-center justify-center rounded-xl border border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
-            >
-              <ChevronDown className={cn("chevron-turn size-12", collapsed && "rotate-180")} strokeWidth={2.5} />
-            </button>
-          </Tooltip>
-        </span>
+        </div>
+        <Tooltip content={collapsed ? "Show your hand" : "Put your hand away. The message box stays."}>
+          <button
+            type="button"
+            onClick={() => {
+              clearAim();
+              // Opened or put away by hand: the player's choice from here.
+              const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              if (collapsed || still) {
+                writeFlag(COLLAPSED_KEY, !collapsed);
+                return;
+              }
+              if (folding) return;
+              // The fan folds away first; the flag follows once it has.
+              setFolding(true);
+              window.setTimeout(() => {
+                writeFlag(COLLAPSED_KEY, true);
+                setFolding(false);
+              }, FOLD_MS);
+            }}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Show your hand" : "Hide your hand"}
+            className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+          >
+            <ChevronDown className={cn("chevron-turn size-10", collapsed && "rotate-180")} strokeWidth={2.5} />
+          </button>
+        </Tooltip>
       </div>
 
       {showTutorial ? (
