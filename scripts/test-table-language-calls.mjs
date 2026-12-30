@@ -237,6 +237,8 @@ const CLASSIFIED = {
   // The claims reader and the waypoint judge: a JSON claim list, a list of
   // step numbers.
   "src/lib/dm/claims.ts": { prose: 0, machine: 1 },
+  // Whether the players chose a move: a list of verdicts.
+  "src/lib/dm/move-consent.ts": { prose: 0, machine: 1 },
   "src/lib/dm/waypoint-tick.ts": { prose: 0, machine: 1 },
   // The image rewrite: English for an image model, never the table's language.
   "src/lib/image-english.ts": { prose: 0, machine: 1 },

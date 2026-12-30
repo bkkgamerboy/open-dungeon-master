@@ -142,6 +142,8 @@ import {
   withNewNames,
 } from "@/lib/db/locations";
 import { followsWritten } from "@/lib/db/written-layout";
+import { fightPlace, moveTarget, placeTold, readMoveConsent } from "@/lib/dm/move-consent";
+import { ELSEWHERE_TOOLS, heldCallText, heldFightText, heldMoveText, movesAllowed, toldMovePrompt, type MoveVerdict } from "@/lib/dm/move-consent-logic";
 import { narrationTellsWritten, placesShown, roomsAhead, WRITTEN_ARRIVAL_CUE, writtenArrivalPrompt } from "@/lib/dm/written-places";
 import { foldName } from "@/lib/language/text-logic";
 import { sceneIds } from "@/lib/ambience/catalog";
@@ -986,6 +988,27 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
   let gainNudged = false;
   // And one at a thing of theirs the narration takes away that no tool did.
   let lossNudged = false;
+  // The party goes somewhere only when a player says so (build 49,
+  // src/lib/dm/move-consent.ts). What the table said is read once; each
+  // place is asked about once, and again only after new dice, which can
+  // carry the party off (a fall, a failed save against a trap).
+  const tableHistory = listRecentMessages(campaignId, 40);
+  const consentRead = new Map<string, MoveVerdict[] | null>();
+  const moveConsent = async (places: readonly string[], narration: string, called: boolean) => {
+    const key = JSON.stringify([called, turn.rollIds.length, ...places.map(foldName)]);
+    if (!consentRead.has(key)) {
+      consentRead.set(
+        key,
+        await readMoveConsent(campaign, { label: `turn ${turn.id}`, places, history: tableHistory, sheets, narration, called }),
+      );
+    }
+    return consentRead.get(key) ?? null;
+  };
+  // Whether a move nobody chose was held this turn: until it ends, no fight
+  // starts, since it would be the one waiting at that place. And the single
+  // shot at an arrival told with no move_party at all.
+  let moveHeld = false;
+  let toldMoveNudged = false;
   // What the current call streamed to the draft, and how many narration
   // parts the turn held before it. Settled once the call's text is kept or
   // withheld for good: before the next call (a correction sends the model
@@ -1173,7 +1196,55 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // often starts a fight and swings in one reply, and each action checks
     // the state it needs. A refused call is answered with an error below.
     const catalogue = dmTurnToolCatalogue(campaign, imageEnabled, leanTools);
-    const runnable = toolCalls.filter((toolCall) => offersTool(catalogue, toolCall.name));
+    const offered = toolCalls.filter((toolCall) => offersTool(catalogue, toolCall.name));
+    // A move no player chose does not run, nor does what the reply does at
+    // the place it never reached: every call after the move, and any fight
+    // or journey in the reply. Each is answered with why, the prose is held
+    // back, and the model tells the scene where the party really stands.
+    const heldResults = new Map<(typeof toolCalls)[number], Record<string, unknown>>();
+    {
+      const standing = getCurrentLocation(campaignId);
+      const moves = offered.flatMap((toolCall) => {
+        const place = toolCall.name === "move_party" ? moveTarget(toolCall.rawArguments, standing) : null;
+        return place ? [{ toolCall, place }] : [];
+      });
+      const spokenSoFar = [...turn.narrationParts, visibleText ?? ""].filter((part) => part.trim()).join("\n\n");
+      if (standing && moves.length) {
+        const verdicts = await moveConsent(moves.map((move) => move.place), spokenSoFar, true);
+        const allowed = verdicts ? movesAllowed(verdicts) : moves.length;
+        if (allowed < moves.length) {
+          moveHeld = true;
+          const here = allowed > 0 ? moves[allowed - 1].place : standing.name;
+          const from = toolCalls.indexOf(moves[allowed].toolCall);
+          toolCalls.forEach((toolCall, index) => {
+            if (index === from) {
+              heldResults.set(toolCall, { error: heldMoveText(here, moves[allowed].place) });
+            } else if (index > from || ELSEWHERE_TOOLS.has(toolCall.name)) {
+              heldResults.set(toolCall, { error: heldCallText(here) });
+            }
+          });
+        } else {
+          moveHeld = false;
+        }
+      }
+      // A fight waiting somewhere else, started without the move.
+      for (const toolCall of offered) {
+        if (!standing || heldResults.has(toolCall) || moves.length) {
+          continue;
+        }
+        if (moveHeld && ELSEWHERE_TOOLS.has(toolCall.name)) {
+          heldResults.set(toolCall, { error: heldFightText(standing.name, "") });
+        } else if (toolCall.name === "run_prepared_encounter") {
+          const place = fightPlace(campaignId, toolCall.rawArguments);
+          const verdicts = place ? await moveConsent([place], spokenSoFar, true) : null;
+          if (place && verdicts && movesAllowed(verdicts) === 0) {
+            moveHeld = true;
+            heldResults.set(toolCall, { error: heldFightText(standing.name, place) });
+          }
+        }
+      }
+    }
+    const runnable = offered.filter((toolCall) => !heldResults.has(toolCall));
     if (finalCall && toolCalls.length) {
       finalCallLeaked = true;
     }
@@ -1212,7 +1283,7 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     const planBesideCalls = planOnly && toolCalls.length > 0 && !finalCall;
     // On the last call the tools never run (toolChoice "none"; a leaked call
     // is dropped), so its prose is the only narration there will be.
-    if (narration && (!calledAttackTool || finalCall)) {
+    if (narration && !heldResults.size && (!calledAttackTool || finalCall)) {
       turn.narrationParts.push(narration);
       if (read) {
         partReads.set(narration, read);
@@ -1294,7 +1365,7 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // party lead's only way to close it was an abort. So the party does not
     // leave for somewhere else while one is open, unless this same reply
     // closes it (end_encounter, or enemy_flees for the ones that ran).
-    const closesFight = toolCalls.some((call) => call.name === "end_encounter" || call.name === "enemy_flees");
+    const closesFight = runnable.some((call) => call.name === "end_encounter" || call.name === "enemy_flees");
     for (const locationCall of locationCalls) {
       const leaving =
         locationCall.name === "move_party" && !closesFight ? openFightRefusal(campaign.id, locationCall.rawArguments) : null;
@@ -1392,7 +1463,7 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // Waypoints tick before the beat is judged, so an arrival and the beat
     // it lands in the same reply resolve in order (issue #31). The location
     // calls above already ran; the rest of the tools tick again below.
-    await tickWaypointsFromCalls(campaignId, toolCalls, { enemyNames: foesBefore, accepted });
+    await tickWaypointsFromCalls(campaignId, toolCalls.filter((toolCall) => !heldResults.has(toolCall)), { enemyNames: foesBefore, accepted });
     const beatResults = new Map<string, Record<string, unknown>>();
     for (const beatCall of beatCalls) {
       const outcome = handleCompleteBeat(campaignId, beatCall.rawArguments, beatCompleted);
@@ -1423,7 +1494,7 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
       }
       whisperResults.set(whisperCall.id ?? "send_whisper", result);
     }
-    if (!turn.imageArgs) {
+    if (!turn.imageArgs && !heldResults.size) {
       const parsedImage = parseGenerateImageToolCall(echoedToolCalls);
       if (parsedImage?.prompt) {
         turn.imageArgs = { prompt: parsedImage.prompt, reason: parsedImage.reason };
@@ -1456,6 +1527,10 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
       inFight: boolean,
       narrateNow: boolean,
     ): Record<string, unknown> | null => {
+      const heldBack = heldResults.get(toolCall as (typeof toolCalls)[number]);
+      if (heldBack) {
+        return heldBack;
+      }
       switch (toolCall.name) {
         case "request_player_input":
           return playerInputResult(spotlightSet, inFight, narrateNow);
@@ -1506,6 +1581,8 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // Location-only calls with narration already in hand are pure
     // bookkeeping (applied above); the turn can end without another call.
     const needsFollowUp =
+      // A held move owes the table the scene where the party really is.
+      heldResults.size > 0 ||
       rollCalls.length > 0 ||
       checkCalls.length > 0 ||
       hazardCalls.length > 0 ||
@@ -1573,6 +1650,33 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
         // Saved again: the save above still carried the withheld announcement.
         saveDmTurn(turn);
         continue;
+      }
+      // The party walked into the next written room in prose alone, with no
+      // move made and nobody having said they go: held back like the move.
+      if (
+        !finalCall &&
+        !toldMoveNudged &&
+        !inEncounter &&
+        narration &&
+        !locationCalls.length &&
+        turn.narrationParts[turn.narrationParts.length - 1] === narration
+      ) {
+        const told = placeTold(campaignId, narration);
+        const verdicts = told ? await moveConsent([told], narration, false) : null;
+        if (told && verdicts?.[0] === "undeclared") {
+          toldMoveNudged = true;
+          moveHeld = true;
+          turn.narrationParts.pop();
+          turn.conversation.push({
+            role: "assistant",
+            content: visibleText || "",
+            tool_calls: echoedToolCalls,
+          });
+          answerRanAbove(fightOwnsFloor(campaignId), false);
+          turn.conversation.push({ role: "user", content: toldMovePrompt(getCurrentLocation(campaignId)?.name ?? "where they were", told) });
+          saveDmTurn(turn);
+          continue;
+        }
       }
       // An arrival somewhere the adventure writes, told as a room the model
       // made up: the record kept the written room, so the prose would have
@@ -1783,7 +1887,7 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
     // The NPC, item, objective and combat tools ran after the beat check:
     // their waypoints tick now, for the next reply's checklist, and before
     // a park so a resumed turn does not lose them.
-    await tickWaypointsFromCalls(campaignId, toolCalls, { enemyNames: foesBefore, accepted });
+    await tickWaypointsFromCalls(campaignId, toolCalls.filter((toolCall) => !heldResults.has(toolCall)), { enemyNames: foesBefore, accepted });
 
     if (parkedAny) {
       // Park: the queue job ends here. Submissions resume the turn.

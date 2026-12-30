@@ -27,7 +27,7 @@
 // list of claims, as the reader would reply), or none once those run out, so
 // a scripted turn's replies are never spent on it.
 import http from "node:http";
-import { answerReader, isReaderRequest } from "./claims-reader.mjs";
+import { answerMoveReader, answerReader, isMoveReaderRequest, isReaderRequest } from "./claims-reader.mjs";
 
 // The AI's door into the engine: an AI turn and actor kind "ai", the way a
 // delegated turn or an AI share of an assisted session reaches it.
@@ -92,6 +92,8 @@ export async function fakeModel() {
   const requests = [];
   let readerScript = [];
   const readerRequests = [];
+  let moveScript = null;
+  const moveRequests = [];
   const fallback = reply({ text: "The moment settles, and the table waits on the next move." });
 
   function sse(res, entry) {
@@ -132,6 +134,11 @@ export async function fakeModel() {
         return;
       }
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (isMoveReaderRequest(body) && moveScript) {
+        moveRequests.push(body);
+        answerMoveReader(res, moveScript.shift() ?? []);
+        return;
+      }
       if (isReaderRequest(body)) {
         readerRequests.push(body);
         answerReader(res, readerScript.shift() ?? []);
@@ -200,6 +207,13 @@ export async function fakeModel() {
     claims: (entries) => {
       readerScript = [...entries];
       readerRequests.length = 0;
+    },
+    moveRequests,
+    // What the move reader answers, one list of verdicts per call. Unset, it
+    // gives no verdict and every scripted move runs.
+    moves: (entries) => {
+      moveScript = entries && [...entries];
+      moveRequests.length = 0;
     },
     served: () => served,
     script: (entries) => {
