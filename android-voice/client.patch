@@ -2039,3 +2039,20 @@ index 48ed614..6004060 100644
 -- 
 2.43.0
 
+diff --git a/package-lock.json b/package-lock.json
+index 1f2ed21..b0884c5 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -6026,9 +6026,9 @@
+       }
+     },
+     "node_modules/js-yaml": {
+-      "version": "4.3.2",
+-      "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",
+-      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
++      "version": "4.4.1",
++      "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.4.1.tgz",
++      "integrity": "sha512-svwIS0SE9q6RonYg6FL30Xo+7Lia6Rr4/YcsYiOjxmxjiMQIiaAtB/qD8/8hgmyEJ+UM1eckVlHRbN9Ambu6VQ==",
+       "funding": [
+         {
+           "type": "github",
