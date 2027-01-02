@@ -54,6 +54,87 @@ export function revealOnAct(campaignId: string, enemyId: string, why: "acts" | "
   return name ? { revealed: revealedLine(name, why) } : {};
 }
 
+// ---- the story shows one ----
+
+const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wholeName = (name: string, flags: string, before = "") =>
+  new RegExp(`${before}(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, flags);
+const baseName = (name: string) => name.replace(/\s+\d+$/, "");
+
+// Which hidden enemies a narration puts in front of the players. The DM
+// wrote "a second Vengeful Specter rises into view" and never called
+// reveal_enemy, so the table was told of an enemy their map did not show.
+//   - named in full ("Vengeful Specter 2"): that one.
+//   - by the shared name alone: the one whose turn just passed; failing
+//     that, the next in line when the words say one more ("another", "a
+//     second"), or when none of its kind is in view to be meant instead.
+// `recent` lists enemy ids, the latest to act first; `justActed` are those
+// between the last character's turn and the one now. Pure.
+export function enemiesToldOf(
+  narration: string,
+  enemies: Array<{ id: string; name: string; hidden: boolean }>,
+  recent: string[],
+  justActed: string[],
+): string[] {
+  const told = new Set<string>();
+  // Longest first, each taken out as it is read: "Goblin Boss" is not a Goblin.
+  let text = narration;
+  for (const enemy of [...enemies].sort((a, b) => b.name.length - a.name.length)) {
+    if (!/\d$/.test(enemy.name) && enemies.some((other) => other !== enemy && baseName(other.name) === enemy.name)) {
+      continue;
+    }
+    if (enemy.hidden && wholeName(enemy.name, "iu").test(text)) {
+      told.add(enemy.id);
+    }
+    text = text.replace(wholeName(enemy.name, "giu"), " ");
+  }
+  const place = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
+  for (const base of new Set(enemies.map((enemy) => baseName(enemy.name)))) {
+    const kin = enemies.filter((enemy) => baseName(enemy.name) === base);
+    if (!wholeName(base, "iu").test(text) || kin.some((enemy) => told.has(enemy.id))) {
+      continue;
+    }
+    const unseen = kin.filter((enemy) => enemy.hidden).sort((a, b) => place(a.id) - place(b.id));
+    const oneMore = wholeName(base, "iu", "(?:another|second|third|fourth|fifth|sixth|last|final)\\s+").test(text);
+    const acted = unseen.find((enemy) => justActed.includes(enemy.id));
+    const pick = acted ?? (oneMore || kin.every((enemy) => enemy.hidden) ? unseen[0] : undefined);
+    if (pick) {
+      told.add(pick.id);
+    }
+  }
+  return [...told];
+}
+
+// Run on the narration a DM turn is about to post.
+export function revealTold(campaignId: string, narration: string): string[] {
+  const encounter = getActiveEncounter(campaignId);
+  const map = encounter && narration.trim() ? getActiveBattleMap(campaignId) : null;
+  if (!encounter || !map || encounter.kind === "scene") {
+    return [];
+  }
+  const enemies = listEnemies(encounter.id)
+    .filter((enemy) => enemy.status === "alive")
+    .map((enemy) => ({ id: enemy.id, name: enemy.displayName.trim(), hidden: getTokenByRef(map.id, enemy.id)?.hidden === true }));
+  if (!enemies.some((enemy) => enemy.hidden)) {
+    return [];
+  }
+  const recent: string[] = [];
+  const justActed: string[] = [];
+  let sinceCharacter = true;
+  for (let back = 1; encounter.orderReady && back <= encounter.order.length; back += 1) {
+    const entry = encounter.order[(encounter.turnIndex - back + encounter.order.length) % encounter.order.length];
+    if (entry.kind !== "enemy") {
+      sinceCharacter = false;
+    } else if (entry.enemyId) {
+      recent.push(entry.enemyId);
+      if (sinceCharacter) {
+        justActed.push(entry.enemyId);
+      }
+    }
+  }
+  return enemiesToldOf(narration, enemies, recent, justActed).flatMap((id) => revealIfHidden(campaignId, id) ?? []);
+}
+
 // ---- reveal_enemy tool ----
 
 type ToolDef = {

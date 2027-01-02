@@ -75,6 +75,7 @@ import { intentAnswered, intentCorrection, intentNeedsTool, type MessageIntent }
 import { itemToolCalled, lossToolCalled, ungrantedFinds, ungrantedPrompt, unrecordedLosses, unrecordedPrompt, unresolvedAttempts, unresolvedPrompt } from "@/lib/dm/follow-through";
 import { handleCompleteBeat } from "@/lib/dm/arc";
 import { tickWaypointsFromCalls } from "@/lib/dm/waypoint-tick";
+import { revealTold } from "@/lib/dm/reveal";
 import { enforceEngineBoundary } from "@/lib/dm/narration-guard";
 import { announceAdventureOver, missingChoices } from "@/lib/dm/next-steps";
 import {
@@ -1928,6 +1929,11 @@ async function runAdvance(context: TurnContext, turn: DmTurn) {
       const last = turn.narrationParts.length - 1;
       turn.narrationParts[last] = `${turn.narrationParts[last]}\n\n${choices}`;
     }
+  }
+  // An enemy the story has just shown is on the party's map too, whether or
+  // not the DM called reveal_enemy (src/lib/dm/reveal.ts).
+  if (!failed) {
+    revealTold(campaignId, turn.narrationParts.join("\n\n"));
   }
   finalize(context, turn, failed, spoken);
   if (!failed) {

@@ -141,6 +141,69 @@ export function pcMoveBudget(
   return { speed, tiles: Math.max(0, tiles), fullTiles };
 }
 
+// The light and the lines a character sees this board by: under the sky the
+// clock and the weather decide the light and how far anyone sees, under a
+// roof the author does (src/lib/battlemap/daylight.ts). Spell areas stop
+// sight (a fog cloud, magical darkness) and light it (Daylight):
+// src/lib/dm/zone-rules.ts.
+function visionOn(campaignId: string, map: BattleMap, sheet: CharacterSheet | null) {
+  const clock = getClock(campaignId);
+  return {
+    terrain: sheet ? sightTerrainFor(map, sheetSenses(sheet)) : map.terrain,
+    width: map.width,
+    height: map.height,
+    ambient: effectiveAmbient(map.ambient, map.outdoors, breakDown(clock.calendar, clock.instant).hour, clock.weather),
+    zones: lightsWithZones(map),
+    obscureBeyond: map.outdoors ? weatherObscurementTiles(clock.weather) : Infinity,
+  };
+}
+
+function viewerAt(token: BattleToken, sheet: CharacterSheet): Viewer {
+  const senses = sheetSenses(sheet);
+  return {
+    x: token.x,
+    y: token.y,
+    darkvisionTiles: senses.darkvision,
+    blindsightTiles: senses.blindsight,
+    tremorsenseTiles: senses.tremorsense,
+    truesightTiles: senses.truesight,
+    devilsSightTiles: senses.devilsSight,
+  };
+}
+
+// A big creature shows as soon as the part of it nearest the viewer does.
+function seesEnemy(
+  vision: ReturnType<typeof visionOn>,
+  viewer: Viewer,
+  token: BattleToken,
+  size: string | undefined,
+  visible: Set<number>,
+): boolean {
+  return perceivesToken(vision, viewer, { ...nearestFootprintTile(token, footprintForSize(size), viewer), movement: token.movement }, visible);
+}
+
+// The living enemies this character's own map shows right now, by id: the
+// reading buildPlayerMapView draws, for a rule that must not argue with the
+// player's screen (src/lib/dm/hide-traits.ts).
+export function enemiesOnMapOf(campaignId: string, map: BattleMap, sheet: CharacterSheet): Set<string> {
+  const shown = new Set<string>();
+  const tokens = listTokens(map.id);
+  const mine = tokens.find((token) => token.refId === sheet.id);
+  if (!mine) {
+    return shown;
+  }
+  const vision = visionOn(campaignId, map, sheet);
+  const viewer = viewerAt(mine, sheet);
+  const visible = visibleTiles(vision, viewer, tokens, map.lights, cachedLitTiles({ ...vision, id: map.id }, tokens, map.lights));
+  for (const enemy of listEnemies(map.encounterId)) {
+    const token = tokens.find((entry) => entry.refId === enemy.id);
+    if (enemy.status === "alive" && token && !token.hidden && seesEnemy(vision, viewer, token, enemy.stats.size, visible)) {
+      shown.add(enemy.id);
+    }
+  }
+  return shown;
+}
+
 // The board on the table, fight or scene. Only the map layer asks this
 // question; everything that enforces a combat rule keeps asking
 // getActiveEncounter, which never answers with a scene.
@@ -178,27 +241,10 @@ export function buildPlayerMapView(
   const tileCount = map.width * map.height;
   const myToken = sheet ? getTokenByRef(map.id, sheet.id) : null;
 
-  // Under the sky, the clock and the weather decide the light and how far
-  // anyone sees; under a roof, the author does (src/lib/battlemap/daylight.ts).
-  const clock = getClock(campaignId);
-  const clockInstant = clock.instant;
-  const ambient = effectiveAmbient(
-    map.ambient,
-    map.outdoors,
-    breakDown(clock.calendar, clock.instant).hour,
-    clock.weather,
-  );
+  const clockInstant = getClock(campaignId).instant;
   // Spectators (no sheet/token) see only ally positions on a dark field.
-  // Spell areas stop sight (a fog cloud, magical darkness) and light it
-  // (Daylight): src/lib/dm/zone-rules.ts.
-  const vision = {
-    terrain: sheet ? sightTerrainFor(map, sheetSenses(sheet)) : map.terrain,
-    width: map.width,
-    height: map.height,
-    ambient,
-    zones: lightsWithZones(map),
-    obscureBeyond: map.outdoors ? weatherObscurementTiles(clock.weather) : Infinity,
-  };
+  const vision = visionOn(campaignId, map, sheet);
+  const ambient = vision.ambient;
   // Shared across every member's projection of this board; read only
   // (src/lib/battlemap/lit-cache.ts).
   const lit = cachedLitTiles({ ...vision, id: map.id }, tokens, map.lights);
@@ -211,16 +257,7 @@ export function buildPlayerMapView(
       explored.add(i);
     }
   } else if (sheet && myToken) {
-    const senses = sheetSenses(sheet);
-    viewer = {
-      x: myToken.x,
-      y: myToken.y,
-      darkvisionTiles: senses.darkvision,
-      blindsightTiles: senses.blindsight,
-      tremorsenseTiles: senses.tremorsense,
-      truesightTiles: senses.truesight,
-      devilsSightTiles: senses.devilsSight,
-    };
+    viewer = viewerAt(myToken, sheet);
     visible = visibleTiles(vision, viewer, tokens, map.lights, lit);
     explored = mergeExplored(map.id, sheet.id, visible, tileCount);
   } else if (sheet) {
@@ -254,8 +291,7 @@ export function buildPlayerMapView(
           return false;
         }
         // Seen, or felt through the ground by tremorsense. The DM sees all.
-        // A big creature shows as soon as the part of it nearest does.
-        return fullVision || (viewer ? perceivesToken(vision, viewer, { ...nearestFootprintTile(token, footprintForSize(enemy.stats.size), viewer), movement: token.movement }, visible) : false);
+        return fullVision || (viewer ? seesEnemy(vision, viewer, token, enemy.stats.size, visible) : false);
       }
       // Allies are always drawn: the party coordinates aloud at the table.
       // The DM's own NPCs and props are things standing in the room, so they

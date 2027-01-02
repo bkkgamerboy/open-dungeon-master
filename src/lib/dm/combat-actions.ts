@@ -58,11 +58,17 @@ export function hide(
   // Nobody hides from a creature that sees them clearly. On a mapped
   // fight that is read from the board: a sight line with no cover and
   // no darkness between is a clear view.
+  // Only an enemy on the player's own map refuses them; one they cannot see
+  // still counts below, in the Stealth roll against the sharpest watcher.
   // Naturally Stealthy and Mask of the Wild answer some watchers (hide-traits.ts).
   const watcher = seenClearlyDespiteTraits(campaign, encounter.id, sheet);
   if (watcher) {
     return {
-      error: `${sheet.name} cannot hide: ${watcher} sees them clearly. They move out of its sight, behind cover or into darkness first, then hide.`,
+      error: `${sheet.name} cannot hide where they stand: ${watcher.name}, ${watcher.feet} ft away, has a clear line to them with no cover between. ${
+        watcher.hideAt
+          ? `The nearest square where the hide works is (${watcher.hideAt.x},${watcher.hideAt.y}), ${watcher.hideAt.feet} ft of movement away.`
+          : "No square they can still walk to this turn is out of sight."
+      } Nothing was spent. Tell the player exactly this, the enemy, the distance and the square, and add no reason of your own.`,
     };
   }
   spend();
